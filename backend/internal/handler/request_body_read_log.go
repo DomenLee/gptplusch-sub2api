@@ -235,11 +235,10 @@ func normalizedDiagnosticValue(value, fallback string) string {
 // logging request content.
 func requestBodyReadFailure(reqLog *zap.Logger, req *http.Request, err error) (int, string) {
 	failure := pkghttputil.DescribeRequestBodyReadFailure(req, err)
-	if failure.Kind == pkghttputil.RequestBodyReadErrorMaxBytes {
-		return failure.Status, buildBodyTooLargeMessage(failure.MaxBytesLimit)
+	if failure.Kind != pkghttputil.RequestBodyReadErrorMaxBytes {
+		logRequestBodyReadFailureDetails(reqLog, failure)
 	}
-	logRequestBodyReadFailureDetails(reqLog, failure)
-	return failure.Status, failure.Message
+	return failure.Status, failure.ClientMessage()
 }
 
 func logRequestBodyReadFailureDetails(reqLog *zap.Logger, failure pkghttputil.RequestBodyReadFailure) {

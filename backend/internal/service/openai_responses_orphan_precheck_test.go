@@ -1,10 +1,13 @@
 package service
 
 import (
+	"context"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
@@ -128,18 +131,18 @@ func TestOpenAIResponsesOrphanPrecheckCompatibilityErrors(t *testing.T) {
 }
 
 func TestOpenAIResponsesOrphanPrecheckLargeEscapedContent(t *testing.T) {
-	const isolatedEnv = "SUB2API_TEST_ORPHAN_PRECHECK_ALLOC"
-	if os.Getenv(isolatedEnv) != "1" {
-		// AllocsPerRun reads process-wide counters, so background goroutines
-		// from other service tests must not contribute to this measurement.
-		binary, err := os.Executable()
+	// AllocsPerRun counts allocations across the process, including background
+	// goroutines left by other service tests. Measure only this case in a child.
+	const childEnv = "SUB2API_OPENAI_ORPHAN_ALLOC_TEST_CHILD"
+	if os.Getenv(childEnv) != "1" {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		executable, err := os.Executable()
 		require.NoError(t, err)
-		command := exec.CommandContext(t.Context(), binary,
-			"-test.run=^TestOpenAIResponsesOrphanPrecheckLargeEscapedContent$",
-			"-test.count=1", "-test.timeout=30s")
-		command.Env = append(os.Environ(), isolatedEnv+"=1")
-		output, err := command.CombinedOutput()
-		require.NoError(t, err, "isolated allocation check failed:\n%s", output)
+		cmd := exec.CommandContext(ctx, executable, "-test.run=^"+regexp.QuoteMeta(t.Name())+"$", "-test.count=1")
+		cmd.Env = append(os.Environ(), childEnv+"=1")
+		output, err := cmd.CombinedOutput()
+		require.NoError(t, err, "isolated allocation test failed:\n%s", output)
 		return
 	}
 
