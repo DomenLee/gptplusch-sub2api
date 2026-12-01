@@ -129,7 +129,7 @@ func TestPrepareUsageLogInsert_UpstreamRequestIDArgWiring(t *testing.T) {
 	})
 	require.Len(t, prepared.args, len(usageLogInsertArgTypes))
 
-	idx := len(prepared.args) - 4
+	idx := len(prepared.args) - 6
 	arg, ok := prepared.args[idx].(sql.NullString)
 	require.True(t, ok, "upstream_request_id arg should be sql.NullString, got %T", prepared.args[idx])
 	require.True(t, arg.Valid)
@@ -149,7 +149,7 @@ func TestUsageLogFirstServeSnapshotPersistsAndScans(t *testing.T) {
 		snapshot := &service.OpenAIFirstServeUsageSnapshot{DurationSeconds: 427, ProxyName: "日本 1", ProxyAddress: "1.2.3.4:8080"}
 		log := &service.UsageLog{UserID: 1, APIKeyID: 2, AccountID: 3, RequestID: "first-serve", Model: "gpt-5", FirstServeActive: active, FirstServeSnapshot: snapshot}
 		prepared := prepareUsageLogInsert(log)
-		idx := len(prepared.args) - 6
+		idx := len(prepared.args) - 8
 		require.Equal(t, "boolean", usageLogInsertArgTypes[idx])
 		require.Equal(t, active, prepared.args[idx])
 		require.Equal(t, "jsonb", usageLogInsertArgTypes[idx+1])

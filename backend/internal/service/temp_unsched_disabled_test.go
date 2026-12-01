@@ -90,7 +90,7 @@ func TestTempUnschedDisabledTriggerPaths(t *testing.T) {
 	require.True(t, rl.triggerTempUnschedulable(ctx, account, rule, 0, 503, "unavailable", []byte("unavailable"), "test"), "keep failover without account or model punishment")
 	tempUnscheduleAccountForTransportError(ctx, repo, account, "connection refused")
 	gateway := &OpenAIGatewayService{accountRepo: repo}
-	gateway.tempUnscheduleOpenAITransportError(ctx, account, "connection refused")
+	gateway.tempUnscheduleOpenAITransportError(ctx, account, "connection refused", openAITransportReachabilityCooldown)
 	gateway.tempUnscheduleGrok(ctx, account, time.Minute, "test")
 	provider := &AntigravityTokenProvider{accountRepo: repo}
 	provider.markTempUnschedulable(account, errors.New("refresh failed"))

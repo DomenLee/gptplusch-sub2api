@@ -147,6 +147,7 @@ docs/*
 !docs/ASYNC_IMAGE_TASKS.md
 !docs/CLOUDFLARE_CN.md
 !docs/服务器维护手册.md
+!docs/OPENAI_IMAGES_CODEX.md
 !docs/BATCH_IMAGE_MVP.md
 !docs/COMPOSITE_GROUPS.md
 !docs/FIRST_SERVE_MODE.md
