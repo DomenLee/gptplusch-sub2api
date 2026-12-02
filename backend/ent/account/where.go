@@ -120,6 +120,11 @@ func Priority(v int) predicate.Account {
 	return predicate.Account(sql.FieldEQ(FieldPriority, v))
 }
 
+// ForcePriority applies equality check predicate on the "force_priority" field. It's identical to ForcePriorityEQ.
+func ForcePriority(v bool) predicate.Account {
+	return predicate.Account(sql.FieldEQ(FieldForcePriority, v))
+}
+
 // RateMultiplier applies equality check predicate on the "rate_multiplier" field. It's identical to RateMultiplierEQ.
 func RateMultiplier(v float64) predicate.Account {
 	return predicate.Account(sql.FieldEQ(FieldRateMultiplier, v))
@@ -838,6 +843,16 @@ func PriorityLT(v int) predicate.Account {
 // PriorityLTE applies the LTE predicate on the "priority" field.
 func PriorityLTE(v int) predicate.Account {
 	return predicate.Account(sql.FieldLTE(FieldPriority, v))
+}
+
+// ForcePriorityEQ applies the EQ predicate on the "force_priority" field.
+func ForcePriorityEQ(v bool) predicate.Account {
+	return predicate.Account(sql.FieldEQ(FieldForcePriority, v))
+}
+
+// ForcePriorityNEQ applies the NEQ predicate on the "force_priority" field.
+func ForcePriorityNEQ(v bool) predicate.Account {
+	return predicate.Account(sql.FieldNEQ(FieldForcePriority, v))
 }
 
 // RateMultiplierEQ applies the EQ predicate on the "rate_multiplier" field.

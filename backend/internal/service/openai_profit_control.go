@@ -269,6 +269,38 @@ func (s *OpenAIGatewayService) resolveOpenAIProfitControlGate(ctx context.Contex
 	}
 }
 
+// Carried to terminal admission so that a temporary spill cannot migrate a session.
+type stickyBindingIntent struct {
+	preserve  bool
+	replaceID int64 // healthy Normal binding observed during Force selection
+}
+
+// Redis compares the authoritative key (including legacy read fallback) and
+// updates both compatibility keys in one operation.
+type StickyBindingReplacement struct {
+	Key, LegacyKey        string
+	ReadLegacy            bool
+	TTL, LegacyWriteTTL   time.Duration
+	ExpectedID, AccountID int64
+}
+type stickyBindingReplacer interface {
+	ReplaceSessionBinding(context.Context, int64, StickyBindingReplacement) error
+}
+
+func replaceSessionBinding(ctx context.Context, cache GatewayCache, groupID *int64, replacement StickyBindingReplacement) error {
+	if c, ok := cache.(stickyBindingReplacer); ok {
+		return c.ReplaceSessionBinding(ctx, derefGroupID(groupID), replacement)
+	}
+	return nil
+}
+
+type stickyBindingIntentKey struct{}
+
+func bindingIntent(ctx context.Context) stickyBindingIntent {
+	intent, _ := ctx.Value(stickyBindingIntentKey{}).(stickyBindingIntent)
+	return intent
+}
+
 // attachSelectionProfitGate 把调度上下文里生效的利润门记录到选号结果上。门在
 // 选号函数内部的局部 ctx 上安装（composite/fallback 路由还可能解析出与入口
 // 分组不同的门），不随返回值离开调度栈；结果携带后 handler 才能对"真实过滤了
@@ -288,6 +320,9 @@ func attachSelectionProfitGate(ctx context.Context, sel *AccountSelectionResult)
 // （ProfitControlVetoLatest / GatewayProfitControlVetoLatest）与准入后粘性
 // 绑定，否则这两步会因为看不到调度栈内安装的门而退化为空操作。
 func ContextWithSelectionProfitGate(ctx context.Context, sel *AccountSelectionResult) context.Context {
+	if sel != nil && sel.stickyBinding != bindingIntent(ctx) {
+		ctx = context.WithValue(ctx, stickyBindingIntentKey{}, sel.stickyBinding)
+	}
 	if sel == nil || sel.profitGate == nil {
 		return ctx
 	}
@@ -350,19 +385,27 @@ func (s *OpenAIGatewayService) bindOpenAIStickySessionDuringSelection(ctx contex
 
 // BindStickySessionAfterProfitAdmission records the terminally admitted
 // account. Without a profit gate it preserves the pre-existing eager binding
-// behavior at the handler bind points. With a gate it never overwrites a
-// different binding that already exists, so a temporarily ineligible account
+// behavior at the handler bind points. With a gate it preserves a
+// different binding unless selection explicitly admitted a Force takeover. A temporarily ineligible account
 // remains sticky and becomes eligible again automatically after its rate
 // recovers.
 func (s *OpenAIGatewayService) BindStickySessionAfterProfitAdmission(ctx context.Context, groupID *int64, sessionHash string, accountID int64) error {
 	if sessionHash == "" || accountID <= 0 {
 		return nil
 	}
-	if preserveOpenAIGuardianParentBinding(ctx, sessionHash) {
+	if bindingIntent(ctx).preserve || preserveOpenAIGuardianParentBinding(ctx, sessionHash) {
 		return nil
 	}
 	if !gatewayProfitControlGateActive(ctx) {
 		return s.BindStickySession(ctx, groupID, sessionHash, accountID)
+	}
+	if expected := bindingIntent(ctx).replaceID; expected > 0 {
+		ttl := s.openAIWSSessionStickyTTL()
+		replacement := StickyBindingReplacement{Key: s.openAISessionCacheKey(sessionHash), LegacyKey: s.openAILegacySessionCacheKey(ctx, sessionHash), ReadLegacy: s.openAISessionHashReadOldFallbackEnabled(), TTL: ttl, ExpectedID: expected, AccountID: accountID}
+		if s.openAISessionHashDualWriteOldEnabled() {
+			replacement.LegacyWriteTTL = s.openAIStickyLegacyTTL(ttl)
+		}
+		return replaceSessionBinding(ctx, s.cache, groupID, replacement)
 	}
 	existingAccountID, err := s.getStickySessionAccountID(ctx, groupID, sessionHash)
 	if err != nil && !errors.Is(err, ErrStickySessionNotFound) {

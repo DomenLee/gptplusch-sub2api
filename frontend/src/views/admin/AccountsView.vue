@@ -230,12 +230,12 @@
           </template>
           <template #cell-name="{ row, value }">
             <div class="flex flex-col">
-              <div class="flex items-center gap-1">
+              <div class="flex flex-wrap items-center gap-1.5">
                 <HelpTooltip
                   v-if="accountHomepageUrl(row)"
                   :content="accountHomepageUrl(row)"
                   width-class="w-max max-w-sm break-all"
-                  class="-ml-1"
+                  class="-ml-1 self-start"
                 >
                   <template #trigger>
                     <a
@@ -260,6 +260,23 @@
                 >
                   <Icon name="refresh" size="xs" :class="{ 'animate-spin': syncingUpstreamGroup.has(row.id) }" />
                 </button>
+                <HelpTooltip
+                  v-if="row.force_priority"
+                  :content="t('admin.accounts.forcePriorityTooltip')"
+                  width-class="w-72"
+                >
+                  <template #trigger>
+                    <span
+                      class="inline-flex cursor-help items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium leading-none text-amber-700 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300"
+                      data-testid="account-force-priority-badge"
+                    >
+                      <svg class="h-3 w-3 shrink-0" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                        <path fill-rule="evenodd" d="M10.868 2.884c-.321-.772-1.415-.772-1.736 0l-1.83 4.401-4.753.381c-.833.067-1.171 1.107-.536 1.651l3.62 3.102-1.106 4.637c-.194.813.691 1.456 1.405 1.02L10 15.591l4.069 2.485c.713.436 1.598-.207 1.404-1.02l-1.106-4.637 3.62-3.102c.635-.544.297-1.584-.536-1.65l-4.752-.382-1.831-4.401z" clip-rule="evenodd" />
+                      </svg>
+                      <span>{{ t('admin.accounts.forcePriorityBadge') }}</span>
+                    </span>
+                  </template>
+                </HelpTooltip>
               </div>
               <span
                 v-if="accountDisplayEmail(row)"

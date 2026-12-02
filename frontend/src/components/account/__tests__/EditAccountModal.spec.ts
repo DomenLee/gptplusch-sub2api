@@ -333,6 +333,19 @@ function mountModal(account = buildAccount(), renderGroupSelector = false) {
 }
 
 describe('EditAccountModal', () => {
+  it('loads the saved Force setting and submits an explicit false', async () => {
+    const account = { ...buildAccount(), force_priority: true }
+    updateAccountMock.mockReset().mockResolvedValue(account)
+    checkMixedChannelRiskMock.mockReset().mockResolvedValue({ has_risk: false })
+    const wrapper = mountModal(account)
+    const toggle = wrapper.get('[data-testid="account-force-priority"]')
+    expect(toggle.attributes('aria-checked')).toBe('true')
+    await toggle.trigger('click')
+    await wrapper.get('form#edit-account-form').trigger('submit.prevent')
+    expect(updateAccountMock.mock.calls[0]?.[1]?.force_priority).toBe(false)
+    wrapper.unmount()
+  })
+
   it('saves the temporary scheduling opt-out and allows turning it off again', async () => {
     const account = buildAccount()
     updateAccountMock.mockReset().mockResolvedValue(account)

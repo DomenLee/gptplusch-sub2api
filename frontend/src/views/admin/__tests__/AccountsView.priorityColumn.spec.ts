@@ -41,13 +41,16 @@ vi.mock('vue-i18n', async () => {
 })
 
 const DataTableStub = {
-  props: ['columns'],
+  props: ['columns', 'data'],
+  data: () => ({ visibleRow: 0 }),
   emits: ['sort'],
   template: `
     <div data-test="data-table">
       <span v-for="column in columns" :key="column.key" :data-column="column.key">
         {{ column.sortable ? 'sortable' : 'fixed' }}
       </span>
+      <slot v-if="data[visibleRow]" name="cell-name" :row="data[visibleRow]" :value="data[visibleRow].name" />
+      <button data-test="next-row" @click="visibleRow++" />
       <button data-test="sort-priority" @click="$emit('sort', 'priority', 'desc')" />
     </div>
   `
@@ -86,7 +89,10 @@ function mountView() {
         AccountTodayStatsCell: true,
         AccountGroupsCell: true,
         AccountUsageCell: true,
-        HelpTooltip: true,
+        HelpTooltip: {
+          props: ['content'],
+          template: '<span :title="content"><slot name="trigger" /></span>'
+        },
         Icon: true,
         Teleport: true
       }
@@ -104,6 +110,22 @@ describe('admin AccountsView priority column preferences', () => {
       page_size: 20,
       pages: 0
     })
+  })
+
+  it('renders the Force badge and tooltip only for the current visible row', async () => {
+    listAccounts.mockResolvedValue({
+      items: [{ id: 1, name: 'Force', force_priority: true }, { id: 2, name: 'Normal' }],
+      total: 2, page: 1, page_size: 20, pages: 1
+    })
+    const wrapper = mountView()
+    await flushPromises()
+    const badge = wrapper.get('[data-testid="account-force-priority-badge"]')
+    expect(badge.text()).toContain('admin.accounts.forcePriorityBadge')
+    expect(badge.element.closest('[title]')?.getAttribute('title')).toBe('admin.accounts.forcePriorityTooltip')
+    await wrapper.get('[data-test="next-row"]').trigger('click')
+    expect(wrapper.text()).toContain('Normal')
+    expect(wrapper.find('[data-testid="account-force-priority-badge"]').exists()).toBe(false)
+    wrapper.unmount()
   })
 
   it('shows priority as a sortable column for fresh preferences', async () => {

@@ -131,6 +131,7 @@ type CreateAccountRequest struct {
 	ProxyGroupID            *int64         `json:"proxy_group_id"`
 	Concurrency             int            `json:"concurrency"`
 	Priority                int            `json:"priority"`
+	ForcePriority           *bool          `json:"force_priority"`
 	RateMultiplier          *float64       `json:"rate_multiplier"`
 	LoadFactor              *int           `json:"load_factor"`
 	GroupIDs                []int64        `json:"group_ids"`
@@ -153,6 +154,7 @@ type UpdateAccountRequest struct {
 	ProxyGroupID            *int64         `json:"proxy_group_id"`
 	Concurrency             *int           `json:"concurrency"`
 	Priority                *int           `json:"priority"`
+	ForcePriority           *bool          `json:"force_priority"`
 	RateMultiplier          *float64       `json:"rate_multiplier"`
 	LoadFactor              *int           `json:"load_factor"`
 	Status                  string         `json:"status" binding:"omitempty,oneof=active inactive error"`
@@ -174,6 +176,7 @@ type BulkUpdateAccountsRequest struct {
 	ProxyGroupID            *int64                    `json:"proxy_group_id"`
 	Concurrency             *int                      `json:"concurrency"`
 	Priority                *int                      `json:"priority"`
+	ForcePriority           *bool                     `json:"force_priority"`
 	RateMultiplier          *float64                  `json:"rate_multiplier"`
 	LoadFactor              *int                      `json:"load_factor"`
 	Status                  string                    `json:"status" binding:"omitempty,oneof=active inactive error"`
@@ -1062,6 +1065,7 @@ func (h *AccountHandler) Create(c *gin.Context) {
 			ProxyGroupID:          req.ProxyGroupID,
 			Concurrency:           req.Concurrency,
 			Priority:              req.Priority,
+			ForcePriority:         req.ForcePriority,
 			RateMultiplier:        req.RateMultiplier,
 			LoadFactor:            req.LoadFactor,
 			GroupIDs:              req.GroupIDs,
@@ -1195,6 +1199,7 @@ func (h *AccountHandler) Update(c *gin.Context) {
 		ProxyGroupID:          req.ProxyGroupID,
 		Concurrency:           req.Concurrency, // 指针类型，nil 表示未提供
 		Priority:              req.Priority,    // 指针类型，nil 表示未提供
+		ForcePriority:         req.ForcePriority,
 		RateMultiplier:        req.RateMultiplier,
 		LoadFactor:            req.LoadFactor,
 		Status:                req.Status,
@@ -2156,6 +2161,7 @@ func (h *AccountHandler) BatchCreate(c *gin.Context) {
 				ProxyID:               item.ProxyID,
 				Concurrency:           item.Concurrency,
 				Priority:              item.Priority,
+				ForcePriority:         item.ForcePriority,
 				RateMultiplier:        item.RateMultiplier,
 				GroupIDs:              item.GroupIDs,
 				ExpiresAt:             item.ExpiresAt,
@@ -2352,6 +2358,7 @@ func (h *AccountHandler) BulkUpdate(c *gin.Context) {
 		req.Priority != nil ||
 		req.RateMultiplier != nil ||
 		req.LoadFactor != nil ||
+		req.ForcePriority != nil ||
 		req.Status != "" ||
 		req.Schedulable != nil ||
 		req.GroupIDs != nil ||
@@ -2372,6 +2379,7 @@ func (h *AccountHandler) BulkUpdate(c *gin.Context) {
 		ProxyGroupID:          req.ProxyGroupID,
 		Concurrency:           req.Concurrency,
 		Priority:              req.Priority,
+		ForcePriority:         req.ForcePriority,
 		RateMultiplier:        req.RateMultiplier,
 		LoadFactor:            req.LoadFactor,
 		Status:                req.Status,

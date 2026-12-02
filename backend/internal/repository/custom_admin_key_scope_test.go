@@ -97,12 +97,13 @@ func TestScopedAdminAccountListPostgresRulesAndPagination(t *testing.T) {
 	_, err = db.Exec(`CREATE TABLE accounts (
 		id BIGINT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', notes TEXT, platform TEXT NOT NULL,
 		type TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active', schedulable BOOLEAN NOT NULL DEFAULT true,
-		concurrency INT NOT NULL DEFAULT 1, priority INT NOT NULL DEFAULT 1, credentials JSONB DEFAULT '{}', expires_at TIMESTAMPTZ, rate_limit_reset_at TIMESTAMPTZ, overload_until TIMESTAMPTZ, temp_unschedulable_until TIMESTAMPTZ, deleted_at TIMESTAMPTZ
+		concurrency INT NOT NULL DEFAULT 1, priority INT NOT NULL DEFAULT 1, force_priority BOOLEAN NOT NULL DEFAULT FALSE, credentials JSONB DEFAULT '{}', expires_at TIMESTAMPTZ, rate_limit_reset_at TIMESTAMPTZ, overload_until TIMESTAMPTZ, temp_unschedulable_until TIMESTAMPTZ, deleted_at TIMESTAMPTZ
 	);
 	CREATE TABLE account_groups(account_id BIGINT, group_id BIGINT, priority INT DEFAULT 50, created_at TIMESTAMPTZ DEFAULT NOW());
 	INSERT INTO accounts(id,platform,type) VALUES
 	(1,'openai','oauth'), (2,'openai','apikey'), (3,'openai','oauth'),
 	(4,'openai','apikey'), (5,'anthropic','oauth'), (6,'openai','oauth');
+	UPDATE accounts SET force_priority=true WHERE id=4;
 	INSERT INTO account_groups(account_id,group_id) VALUES (1,1),(1,2),(2,1),(3,2),(4,2),(5,1);`)
 	require.NoError(t, err)
 	_, err = db.Exec(`UPDATE accounts SET credentials = '{"model_mapping":{"alias":"target","invalid":{"token":"NESTED_SECRET"}},"access_token":"TOKEN_SECRET","refresh_token":"REFRESH_SECRET","api_key":"KEY_SECRET","base_url":"URL_SECRET"}' WHERE id=1`)
@@ -113,12 +114,13 @@ func TestScopedAdminAccountListPostgresRulesAndPagination(t *testing.T) {
 		{Permissions: []string{"accounts.read"}, GroupIDs: []int64{2}, AccountTypes: []string{"apikey"}, Platforms: []string{"openai"}},
 	}}}
 	ctx := adminaccess.WithPrincipal(context.Background(), principal)
-	for page, wantID := range []int64{1, 4} {
+	for page, wantID := range []int64{4, 1} {
 		rows, total, listErr := repo.ScopedAdminList(ctx, pagination.PaginationParams{Page: page + 1, PageSize: 1}, "", "", "", "", 0)
 		require.NoError(t, listErr)
 		require.EqualValues(t, 2, total)
 		require.Len(t, rows, 1)
 		require.Equal(t, wantID, rows[0].ID)
+		require.Equal(t, wantID == 4, rows[0].ForcePriority)
 		if wantID == 1 {
 			require.Equal(t, map[string]any{"model_mapping": map[string]string{"alias": "target"}}, rows[0].Credentials)
 		} else {
@@ -129,7 +131,7 @@ func TestScopedAdminAccountListPostgresRulesAndPagination(t *testing.T) {
 	for _, credentials := range []string{`{}`, `{"model_mapping":null}`, `{"model_mapping":{}}`, `{"model_mapping":[]}`, `{"model_mapping":"invalid"}`, `{"model_mapping":{"bad":{"token":"SECRET"},"number":1},"access_token":"SECRET"}`} {
 		_, err = db.Exec(`UPDATE accounts SET credentials=$1::jsonb WHERE id=4`, credentials)
 		require.NoError(t, err)
-		rows, total, listErr := repo.ScopedAdminList(ctx, pagination.PaginationParams{Page: 2, PageSize: 1}, "", "", "", "", 0)
+		rows, total, listErr := repo.ScopedAdminList(ctx, pagination.PaginationParams{Page: 1, PageSize: 1}, "", "", "", "", 0)
 		require.NoError(t, listErr)
 		require.EqualValues(t, 2, total)
 		require.Len(t, rows, 1)

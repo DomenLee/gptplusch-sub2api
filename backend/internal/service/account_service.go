@@ -164,6 +164,7 @@ type AccountBulkUpdate struct {
 	ProxyGroupID   *int64
 	Concurrency    *int
 	Priority       *int
+	ForcePriority  *bool
 	RateMultiplier *float64
 	LoadFactor     *int
 	Status         *string
@@ -188,6 +189,7 @@ type CreateAccountRequest struct {
 	ProxyGroupID       *int64         `json:"proxy_group_id"`
 	Concurrency        int            `json:"concurrency"`
 	Priority           int            `json:"priority"`
+	ForcePriority      *bool          `json:"force_priority"`
 	GroupIDs           []int64        `json:"group_ids"`
 	ExpiresAt          *time.Time     `json:"expires_at"`
 	AutoPauseOnExpired *bool          `json:"auto_pause_on_expired"`
@@ -203,6 +205,7 @@ type UpdateAccountRequest struct {
 	ProxyGroupID       *int64          `json:"proxy_group_id"`
 	Concurrency        *int            `json:"concurrency"`
 	Priority           *int            `json:"priority"`
+	ForcePriority      *bool           `json:"force_priority"`
 	Status             *string         `json:"status"`
 	GroupIDs           *[]int64        `json:"group_ids"`
 	ExpiresAt          *time.Time      `json:"expires_at"`
@@ -262,6 +265,9 @@ func (s *AccountService) Create(ctx context.Context, req CreateAccountRequest) (
 		Priority:     req.Priority,
 		Status:       StatusActive,
 		ExpiresAt:    req.ExpiresAt,
+	}
+	if req.ForcePriority != nil {
+		account.ForcePriority = *req.ForcePriority
 	}
 	if req.AutoPauseOnExpired != nil {
 		account.AutoPauseOnExpired = *req.AutoPauseOnExpired
@@ -399,6 +405,9 @@ func (s *AccountService) Update(ctx context.Context, id int64, req UpdateAccount
 
 	if req.Priority != nil {
 		account.Priority = *req.Priority
+	}
+	if req.ForcePriority != nil {
+		account.ForcePriority = *req.ForcePriority
 	}
 
 	if req.Status != nil {

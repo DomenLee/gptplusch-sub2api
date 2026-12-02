@@ -127,27 +127,39 @@ func (s *GeminiMessagesCompatService) SelectAccountForModelWithExclusions(ctx co
 
 	// 2. 尝试粘性会话命中
 	// Try sticky session hit
-	if account := s.tryStickySessionHit(ctx, groupID, sessionHash, cacheKey, requestedModel, excludedIDs, platform, useMixedScheduling); account != nil {
-		return account, nil
+	stickyAccount := s.tryStickySessionHit(ctx, groupID, sessionHash, cacheKey, requestedModel, excludedIDs, platform, useMixedScheduling)
+	if stickyAccount != nil && stickyAccount.ForcePriority {
+		return stickyAccount, nil
 	}
 
 	// 3. 查询可调度账户（强制平台模式：优先按分组查找，找不到再查全部）
 	// Query schedulable accounts (force platform mode: try group first, fallback to all)
 	accounts, err := s.listSchedulableAccountsOnce(ctx, groupID, platform, hasForcePlatform)
 	if err != nil {
+		if stickyAccount != nil {
+			return stickyAccount, nil
+		}
 		return nil, fmt.Errorf("query accounts failed: %w", err)
 	}
 	// 强制平台模式下，分组中找不到账户时回退查询全部
 	if len(accounts) == 0 && groupID != nil && hasForcePlatform {
 		accounts, err = s.listSchedulableAccountsOnce(ctx, nil, platform, hasForcePlatform)
 		if err != nil {
+			if stickyAccount != nil {
+				return stickyAccount, nil
+			}
 			return nil, fmt.Errorf("query accounts failed: %w", err)
 		}
 	}
 
-	// 4. 按优先级 + LRU 选择最佳账号
-	// Select best account by priority + LRU
+	// 4. 按强制优先 + 优先级 + LRU 选择最佳账号
+	// Select best account by force_priority + priority + LRU
 	selected := s.selectBestGeminiAccount(ctx, accounts, requestedModel, excludedIDs, platform, useMixedScheduling)
+
+	// 若未找到强制优先账号来抢占，则保留原粘性命中账号
+	if stickyAccount != nil && (selected == nil || !selected.ForcePriority) {
+		return stickyAccount, nil
+	}
 
 	if selected == nil {
 		if requestedModel != "" {
@@ -393,6 +405,9 @@ func (s *GeminiMessagesCompatService) buildPreCheckUsageResultMap(ctx context.Co
 // isBetterGeminiAccount checks if candidate is better than current.
 // Rules: higher priority (lower value) wins; same priority: never used (OAuth > non-OAuth) > least recently used.
 func (s *GeminiMessagesCompatService) isBetterGeminiAccount(candidate, current *Account) bool {
+	if candidate.ForcePriority != current.ForcePriority {
+		return candidate.ForcePriority
+	}
 	// 优先级更高（数值更小）
 	if candidate.Priority < current.Priority {
 		return true
