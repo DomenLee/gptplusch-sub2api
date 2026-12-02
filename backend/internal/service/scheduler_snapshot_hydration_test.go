@@ -251,10 +251,11 @@ func TestGatewaySelectAccountWithLoadAwareness_SkipsAntigravityGeminiFamilyRateL
 				},
 			},
 		},
-		accounts: map[int64]*Account{
-			1: {ID: 1, Platform: PlatformAntigravity, Type: AccountTypeOAuth},
-			2: {ID: 2, Platform: PlatformAntigravity, Type: AccountTypeOAuth},
-		},
+		accounts: map[int64]*Account{},
+	}
+	for _, account := range cache.snapshot {
+		full := *account
+		cache.accounts[account.ID] = &full
 	}
 	groupID := int64(22)
 	svc := &GatewayService{

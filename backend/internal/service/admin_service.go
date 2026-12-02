@@ -419,6 +419,7 @@ type CreateAccountInput struct {
 	ProxyGroupID       *int64
 	Concurrency        int
 	Priority           int
+	ForcePriority      *bool
 	RateMultiplier     *float64 // 账号计费倍率（>=0，允许 0）
 	LoadFactor         *int
 	GroupIDs           []int64
@@ -453,6 +454,7 @@ type UpdateAccountInput struct {
 	ProxyGroupID          *int64
 	Concurrency           *int     // 使用指针区分"未提供"和"设置为0"
 	Priority              *int     // 使用指针区分"未提供"和"设置为0"
+	ForcePriority         *bool
 	RateMultiplier        *float64 // 账号计费倍率（>=0，允许 0）
 	LoadFactor            *int
 	Status                string
@@ -474,6 +476,7 @@ type BulkUpdateAccountsInput struct {
 	ProxyGroupID   *int64
 	Concurrency    *int
 	Priority       *int
+	ForcePriority  *bool
 	RateMultiplier *float64 // 账号计费倍率（>=0，允许 0）
 	LoadFactor     *int
 	Status         string

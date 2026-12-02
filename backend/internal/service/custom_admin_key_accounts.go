@@ -41,7 +41,7 @@ func scopedAccountFieldPermissions(fields map[string]json.RawMessage, create boo
 			permission = "accounts.status"
 		case "schedulable":
 			permission = "accounts.status"
-		case "concurrency", "priority", "load_factor", "expires_at", "auto_pause_on_expired":
+		case "concurrency", "priority", "force_priority", "load_factor", "expires_at", "auto_pause_on_expired":
 			permission = "accounts.schedule"
 		case "proxy_id", "proxy_mode", "random_proxy":
 			permission = "accounts.network"
@@ -168,6 +168,7 @@ func (s *adminServiceImpl) ScopedAdminWrite(ctx context.Context, id int64, actio
 			GroupIDs       []int64        `json:"group_ids"`
 			Concurrency    int            `json:"concurrency"`
 			Priority       int            `json:"priority"`
+			ForcePriority  *bool          `json:"force_priority"`
 			LoadFactor     *int           `json:"load_factor"`
 			ExpiresAt      *int64         `json:"expires_at"`
 			AutoPause      *bool          `json:"auto_pause_on_expired"`
@@ -209,7 +210,7 @@ func (s *adminServiceImpl) ScopedAdminWrite(ctx context.Context, id int64, actio
 		if e != nil {
 			return nil, e
 		}
-		return s.scopedAdminCreateTransaction(ctx, &CreateAccountInput{ProxyID: input.ProxyID, ProxyMode: proxyMode, Name: input.Name, Notes: input.Notes, Platform: input.Platform, Type: input.Type, Credentials: input.Credentials, Extra: input.Extra, RateMultiplier: input.RateMultiplier, GroupIDs: input.GroupIDs, Concurrency: input.Concurrency, Priority: input.Priority, LoadFactor: input.LoadFactor, ExpiresAt: input.ExpiresAt, AutoPauseOnExpired: input.AutoPause, SkipDefaultGroupBind: true})
+		return s.scopedAdminCreateTransaction(ctx, &CreateAccountInput{ProxyID: input.ProxyID, ProxyMode: proxyMode, Name: input.Name, Notes: input.Notes, Platform: input.Platform, Type: input.Type, Credentials: input.Credentials, Extra: input.Extra, RateMultiplier: input.RateMultiplier, GroupIDs: input.GroupIDs, Concurrency: input.Concurrency, Priority: input.Priority, ForcePriority: input.ForcePriority, LoadFactor: input.LoadFactor, ExpiresAt: input.ExpiresAt, AutoPauseOnExpired: input.AutoPause, SkipDefaultGroupBind: true})
 	}
 	result, err := s.scopedAdminTransaction(ctx, id, action == "accounts.delete", func(txctx context.Context) (*Account, error) {
 		a, e := s.accountRepo.GetByID(txctx, id)
@@ -269,6 +270,7 @@ func (s *adminServiceImpl) ScopedAdminWrite(ctx context.Context, id int64, actio
 			RateMultiplier *float64       `json:"rate_multiplier"`
 			Concurrency    *int           `json:"concurrency"`
 			Priority       *int           `json:"priority"`
+			ForcePriority  *bool          `json:"force_priority"`
 			LoadFactor     *int           `json:"load_factor"`
 			Status         string         `json:"status"`
 			GroupIDs       *[]int64       `json:"group_ids"`
@@ -304,7 +306,7 @@ func (s *adminServiceImpl) ScopedAdminWrite(ctx context.Context, id int64, actio
 			maps.Copy(merged, input.Credentials)
 			input.Credentials = merged
 		}
-		updated, e := s.UpdateAccount(txctx, id, &UpdateAccountInput{ProxyID: input.ProxyID, Name: input.Name, Notes: input.Notes, Credentials: input.Credentials, RateMultiplier: input.RateMultiplier, Concurrency: input.Concurrency, Priority: input.Priority, LoadFactor: input.LoadFactor, Status: input.Status, GroupIDs: input.GroupIDs, ExpiresAt: input.ExpiresAt, AutoPauseOnExpired: input.AutoPause})
+		updated, e := s.UpdateAccount(txctx, id, &UpdateAccountInput{ProxyID: input.ProxyID, Name: input.Name, Notes: input.Notes, Credentials: input.Credentials, RateMultiplier: input.RateMultiplier, Concurrency: input.Concurrency, Priority: input.Priority, ForcePriority: input.ForcePriority, LoadFactor: input.LoadFactor, Status: input.Status, GroupIDs: input.GroupIDs, ExpiresAt: input.ExpiresAt, AutoPauseOnExpired: input.AutoPause})
 		if e != nil {
 			return nil, e
 		}

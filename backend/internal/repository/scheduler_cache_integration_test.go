@@ -4,6 +4,7 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -25,15 +26,16 @@ func TestSchedulerCacheSnapshotUsesSlimMetadataButKeepsFullAccount(t *testing.T)
 	windowEnd := now.Add(5 * time.Hour)
 
 	account := service.Account{
-		ID:          101,
-		Name:        "gemini-heavy",
-		Platform:    service.PlatformGemini,
-		Type:        service.AccountTypeOAuth,
-		Status:      service.StatusActive,
-		Schedulable: true,
-		Concurrency: 3,
-		Priority:    7,
-		LastUsedAt:  &now,
+		ID:            101,
+		Name:          "gemini-heavy",
+		Platform:      service.PlatformGemini,
+		Type:          service.AccountTypeOAuth,
+		Status:        service.StatusActive,
+		Schedulable:   true,
+		Concurrency:   3,
+		Priority:      7,
+		ForcePriority: true,
+		LastUsedAt:    &now,
 		Credentials: map[string]any{
 			"api_key":       "gemini-api-key",
 			"access_token":  "secret-access-token",
@@ -79,6 +81,7 @@ func TestSchedulerCacheSnapshotUsesSlimMetadataButKeepsFullAccount(t *testing.T)
 
 	got := snapshot[0]
 	require.NotNil(t, got)
+	require.True(t, got.ForcePriority)
 	require.Equal(t, "gemini-api-key", got.GetCredential("api_key"))
 	require.Equal(t, "proj-1", got.GetCredential("project_id"))
 	require.Equal(t, "ai_studio", got.GetCredential("oauth_type"))
@@ -100,6 +103,7 @@ func TestSchedulerCacheSnapshotUsesSlimMetadataButKeepsFullAccount(t *testing.T)
 	full, err := cache.GetAccount(ctx, account.ID)
 	require.NoError(t, err)
 	require.NotNil(t, full)
+	require.True(t, full.ForcePriority)
 	require.Equal(t, "secret-access-token", full.GetCredential("access_token"))
 	require.Equal(t, strings.Repeat("x", 4096), full.GetCredential("huge_blob"))
 	require.Equal(t, account.GroupIDs, full.GroupIDs)
@@ -110,6 +114,35 @@ func TestSchedulerCacheSnapshotUsesSlimMetadataButKeepsFullAccount(t *testing.T)
 	require.Equal(t, 5, full.AccountGroups[0].Priority)
 	require.Nil(t, full.AccountGroups[0].Group)
 	require.Nil(t, full.AccountGroups[0].Account)
+}
+
+func TestSchedulerCacheLegacySnapshotDefaultsForcePriorityOff(t *testing.T) {
+	ctx := context.Background()
+	rdb := testRedis(t)
+	cache := NewSchedulerCache(rdb)
+	bucket := service.SchedulerBucket{GroupID: 2, Platform: service.PlatformOpenAI, Mode: service.SchedulerModeSingle}
+	account := service.Account{ID: 101, Platform: service.PlatformOpenAI, ForcePriority: true}
+	token, err := cache.CaptureBucketWriteToken(ctx, bucket)
+	require.NoError(t, err)
+	require.NoError(t, cache.SetSnapshot(ctx, bucket, token, []service.Account{account}))
+
+	// Recreate metadata written by a worker predating the new field.
+	key := schedulerAccountMetaKey("101")
+	raw, err := rdb.Get(ctx, key).Bytes()
+	require.NoError(t, err)
+	var metadata map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(raw, &metadata))
+	require.Contains(t, metadata, "ForcePriority")
+	delete(metadata, "ForcePriority")
+	raw, err = json.Marshal(metadata)
+	require.NoError(t, err)
+	require.NoError(t, rdb.Set(ctx, key, raw, 0).Err())
+
+	snapshot, hit, err := NewSchedulerCache(rdb).GetSnapshot(ctx, bucket)
+	require.NoError(t, err)
+	require.True(t, hit)
+	require.Len(t, snapshot, 1)
+	require.False(t, snapshot[0].ForcePriority)
 }
 
 func TestSchedulerCacheRetireAndReopenFencesOldEpochIntegration(t *testing.T) {

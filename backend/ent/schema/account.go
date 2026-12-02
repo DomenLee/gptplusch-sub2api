@@ -111,6 +111,10 @@ func (Account) Fields() []ent.Field {
 		field.Int("priority").
 			Default(50),
 
+		// force_priority: 是否强制最优先级使用（开启后优先接管所属分组流量，不可用或满载时回退）
+		field.Bool("force_priority").
+			Default(false),
+
 		// rate_multiplier: 账号计费倍率（>=0，允许 0 表示该账号计费为 0）
 		// 仅影响账号维度计费口径，不影响用户/API Key 扣费（分组倍率）
 		field.Float("rate_multiplier").

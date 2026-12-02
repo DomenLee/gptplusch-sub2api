@@ -451,6 +451,9 @@ func buildAccountForCreate(input *CreateAccountInput, accountExtra map[string]an
 		Status:       StatusActive,
 		Schedulable:  true,
 	}
+	if input.ForcePriority != nil {
+		account.ForcePriority = *input.ForcePriority
+	}
 	if account.ProxyID != nil && *account.ProxyID <= 0 {
 		account.ProxyID = nil
 	}
@@ -971,6 +974,9 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 	if input.Priority != nil {
 		account.Priority = *input.Priority
 	}
+	if input.ForcePriority != nil {
+		account.ForcePriority = *input.ForcePriority
+	}
 	if input.RateMultiplier != nil {
 		if *input.RateMultiplier < 0 {
 			return nil, errors.New("rate_multiplier must be >= 0")
@@ -1345,6 +1351,9 @@ func (s *adminServiceImpl) BulkUpdateAccounts(ctx context.Context, input *BulkUp
 	}
 	if input.Priority != nil {
 		repoUpdates.Priority = input.Priority
+	}
+	if input.ForcePriority != nil {
+		repoUpdates.ForcePriority = input.ForcePriority
 	}
 	if input.RateMultiplier != nil {
 		repoUpdates.RateMultiplier = input.RateMultiplier

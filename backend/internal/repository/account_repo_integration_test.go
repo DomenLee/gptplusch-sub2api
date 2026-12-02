@@ -818,6 +818,61 @@ func (s *AccountRepoSuite) TestSetSchedulable() {
 	s.Require().Equal(account.ID, cacheRecorder.setAccounts[0].ID)
 }
 
+func (s *AccountRepoSuite) TestForcePriorityOnlyWritesRefreshSnapshotAndOutbox() {
+	account := mustCreateAccount(s.T(), s.client, &service.Account{Name: "force-toggle", Status: service.StatusActive, Schedulable: true})
+	recorder := &schedulerCacheRecorder{}
+	s.repo.schedulerCache = recorder
+	account.ForcePriority = true
+	s.Require().NoError(s.repo.Update(s.ctx, account))
+	s.Require().Len(recorder.setAccounts, 1)
+	s.Require().True(recorder.setAccounts[0].ForcePriority)
+	var count int
+	s.Require().NoError(scanSingleRow(s.ctx, s.repo.sql,
+		"SELECT COUNT(*) FROM scheduler_outbox WHERE event_type = $1 AND account_id = $2",
+		[]any{service.SchedulerOutboxEventAccountChanged, account.ID}, &count))
+	s.Require().Equal(1, count)
+
+	off := false
+	rows, err := s.repo.BulkUpdate(s.ctx, []int64{account.ID}, service.AccountBulkUpdate{ForcePriority: &off})
+	s.Require().NoError(err)
+	s.Require().Equal(int64(1), rows)
+	s.Require().Len(recorder.setAccounts, 2)
+	s.Require().False(recorder.setAccounts[1].ForcePriority)
+	s.Require().NoError(scanSingleRow(s.ctx, s.repo.sql,
+		"SELECT COUNT(*) FROM scheduler_outbox WHERE event_type = $1 AND payload->'account_ids' @> jsonb_build_array($2::bigint)",
+		[]any{service.SchedulerOutboxEventAccountBulkChanged, account.ID}, &count))
+	s.Require().Equal(1, count)
+}
+
+func (s *AccountRepoSuite) TestForcePriorityBillingRateOrder() {
+	create := func(name string, rate int) *service.Account {
+		return mustCreateAccount(s.T(), s.client, &service.Account{Name: "force-sort-" + name, Extra: map[string]any{
+			"upstream_billing_probe": map[string]any{"status": "ok", "data": map[string]any{"effective_rate_multiplier": rate}},
+		}})
+	}
+	normal := create("normal", 2)
+	high := create("high", 3)
+	low := create("low", 1)
+	on := true
+	_, err := s.repo.BulkUpdate(s.ctx, []int64{high.ID, low.ID}, service.AccountBulkUpdate{ForcePriority: &on})
+	s.Require().NoError(err)
+	for _, tc := range []struct {
+		order string
+		ids   []int64
+	}{
+		{pagination.SortOrderAsc, []int64{low.ID, high.ID, normal.ID}},
+		{pagination.SortOrderDesc, []int64{high.ID, low.ID, normal.ID}},
+	} {
+		got, _, err := s.repo.ListWithFilters(s.ctx, pagination.PaginationParams{Page: 1, PageSize: 10, SortBy: "upstream_billing_rate", SortOrder: tc.order}, "", "", "", "force-sort-", 0, "")
+		s.Require().NoError(err)
+		var ids []int64
+		for i := range got {
+			ids = append(ids, got[i].ID)
+		}
+		s.Require().Equal(tc.ids, ids)
+	}
+}
+
 func (s *AccountRepoSuite) TestBulkUpdate_SyncSchedulerSnapshotOnDisabled() {
 	account1 := mustCreateAccount(s.T(), s.client, &service.Account{Name: "bulk-1", Status: service.StatusActive, Schedulable: true})
 	account2 := mustCreateAccount(s.T(), s.client, &service.Account{Name: "bulk-2", Status: service.StatusActive, Schedulable: true})

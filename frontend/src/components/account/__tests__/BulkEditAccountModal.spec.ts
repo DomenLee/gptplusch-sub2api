@@ -98,6 +98,29 @@ describe('BulkEditAccountModal', () => {
     } as any)
   })
 
+  it('submits an explicit Force switch and omits it after reopening', async () => {
+    const wrapper = mountModal()
+    await wrapper.get('#bulk-edit-force-priority-enabled').setValue(true)
+    await wrapper.get('[data-testid="bulk-edit-force-priority"]').trigger('click')
+    await wrapper.get('#bulk-edit-account-form').trigger('submit.prevent')
+    await flushPromises()
+    expect(adminAPI.accounts.bulkUpdate).toHaveBeenLastCalledWith([1, 2], { force_priority: true })
+
+    await wrapper.setProps({ show: false })
+    await wrapper.setProps({ show: true })
+    await wrapper.get('#bulk-edit-force-priority-enabled').setValue(true)
+    await wrapper.get('#bulk-edit-account-form').trigger('submit.prevent')
+    await flushPromises()
+    expect(adminAPI.accounts.bulkUpdate).toHaveBeenLastCalledWith([1, 2], { force_priority: false })
+
+    await wrapper.get('#bulk-edit-force-priority-enabled').setValue(false)
+    await wrapper.get('#bulk-edit-rate-multiplier-enabled').setValue(true)
+    await wrapper.get('#bulk-edit-account-form').trigger('submit.prevent')
+    await flushPromises()
+    expect(adminAPI.accounts.bulkUpdate).toHaveBeenLastCalledWith([1, 2], { rate_multiplier: 1 })
+    wrapper.unmount()
+  })
+
   it('批量修改倍率时提示自动同步账号需要先关闭同步', async () => {
     const wrapper = mountModal()
 

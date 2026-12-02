@@ -53,6 +53,27 @@ func (c *gatewayCache) SetSessionAccountID(ctx context.Context, groupID int64, s
 	return c.rdb.Set(ctx, key, accountID, ttl).Err()
 }
 
+var replaceSessionBinding = redis.NewScript(`
+local current = redis.call('GET', KEYS[1])
+if not current and KEYS[2] and ARGV[5] == '1' then
+  current = redis.call('GET', KEYS[2])
+end
+if current ~= ARGV[1] then return 0 end
+redis.call('SET', KEYS[1], ARGV[2], 'PX', ARGV[3])
+if KEYS[2] and tonumber(ARGV[4]) > 0 then
+  redis.call('SET', KEYS[2], ARGV[2], 'PX', ARGV[4])
+end
+return 1
+`)
+
+func (c *gatewayCache) ReplaceSessionBinding(ctx context.Context, groupID int64, r service.StickyBindingReplacement) error {
+	keys := []string{buildSessionKey(groupID, r.Key)}
+	if r.LegacyKey != "" {
+		keys = append(keys, buildSessionKey(groupID, r.LegacyKey))
+	}
+	return replaceSessionBinding.Run(ctx, c.rdb, keys, r.ExpectedID, r.AccountID, r.TTL.Milliseconds(), r.LegacyWriteTTL.Milliseconds(), r.ReadLegacy).Err()
+}
+
 func (c *gatewayCache) RefreshSessionTTL(ctx context.Context, groupID int64, sessionHash string, ttl time.Duration) error {
 	key := buildSessionKey(groupID, sessionHash)
 	return c.rdb.Expire(ctx, key, ttl).Err()

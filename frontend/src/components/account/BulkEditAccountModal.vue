@@ -872,6 +872,39 @@
         <div>
           <div class="mb-3 flex items-center justify-between">
             <label
+              id="bulk-edit-force-priority-label"
+              class="input-label mb-0"
+              for="bulk-edit-force-priority-enabled"
+            >
+              {{ t('admin.accounts.forcePriority') }}
+            </label>
+            <input
+              v-model="enableForcePriority"
+              id="bulk-edit-force-priority-enabled"
+              type="checkbox"
+              aria-controls="bulk-edit-force-priority"
+              class="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+            />
+          </div>
+          <div
+            class="flex items-center justify-between gap-3 rounded-lg border border-gray-200 px-3 py-2 dark:border-dark-600"
+            :class="!enableForcePriority && 'opacity-50'"
+          >
+            <p class="text-xs text-gray-500 dark:text-gray-400">
+              {{ t('admin.accounts.forcePriorityHint') }}
+            </p>
+            <Toggle
+              v-model="forcePriority"
+              id="bulk-edit-force-priority"
+              :disabled="!enableForcePriority"
+              :aria-labelledby="'bulk-edit-force-priority-label'"
+              data-testid="bulk-edit-force-priority"
+            />
+          </div>
+        </div>
+        <div>
+          <div class="mb-3 flex items-center justify-between">
+            <label
               id="bulk-edit-rate-multiplier-label"
               class="input-label mb-0"
               for="bulk-edit-rate-multiplier-enabled"
@@ -1578,6 +1611,7 @@ import type {
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import Select from '@/components/common/Select.vue'
+import Toggle from '@/components/common/Toggle.vue'
 import ProxyBindingSelector from '@/components/common/ProxyBindingSelector.vue'
 import GroupSelector from '@/components/common/GroupSelector.vue'
 import ModelWhitelistSelector from '@/components/account/ModelWhitelistSelector.vue'
@@ -1759,6 +1793,7 @@ const enableProxy = ref(false)
 const enableConcurrency = ref(false)
 const enableLoadFactor = ref(false)
 const enablePriority = ref(false)
+const enableForcePriority = ref(false)
 const enableRateMultiplier = ref(false)
 const enableStatus = ref(false)
 const enableGroups = ref(false)
@@ -1797,6 +1832,7 @@ const proxyGroupId = ref<number | null>(null)
 const concurrency = ref(1)
 const loadFactor = ref<number | null>(null)
 const priority = ref(1)
+const forcePriority = ref(false)
 const rateMultiplier = ref(1)
 const status = ref<'active' | 'inactive'>('active')
 const groupIds = ref<number[]>([])
@@ -2072,6 +2108,10 @@ const buildUpdatePayload = (): Record<string, unknown> | null => {
     updates.priority = priority.value
   }
 
+  if (enableForcePriority.value) {
+    updates.force_priority = forcePriority.value
+  }
+
   if (enableRateMultiplier.value) {
     updates.rate_multiplier = rateMultiplier.value
   }
@@ -2343,6 +2383,7 @@ const handleSubmit = async () => {
     enableConcurrency.value ||
     enableLoadFactor.value ||
     enablePriority.value ||
+    enableForcePriority.value ||
     enableRateMultiplier.value ||
     enableStatus.value ||
     enableGroups.value ||
@@ -2491,6 +2532,7 @@ watch(
       enableConcurrency.value = false
       enableLoadFactor.value = false
       enablePriority.value = false
+      enableForcePriority.value = false
       enableRateMultiplier.value = false
       enableStatus.value = false
       enableGroups.value = false
@@ -2534,6 +2576,7 @@ watch(
       concurrency.value = 1
       loadFactor.value = null
       priority.value = 1
+      forcePriority.value = false
       rateMultiplier.value = 1
       status.value = 'active'
       groupIds.value = []
