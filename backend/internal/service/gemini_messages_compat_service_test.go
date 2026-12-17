@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/apicompat"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/tlsfingerprint"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
@@ -589,57 +590,37 @@ func TestCleanToolSchema_NormalizesConstAndExamplesAtNestedSchemaNodes(t *testin
 	require.NotContains(t, secondBranch, "examples")
 }
 
-func TestCleanToolSchema_TraversesRetainedSchemaValuedKeywords(t *testing.T) {
+func TestCleanToolSchema_DropsNonVertexSchemaValuedKeywordsIntoDescription(t *testing.T) {
 	schema := map[string]any{
 		"type": "object",
 		"additionalItems": map[string]any{
-			"type":     "string",
-			"const":    "additional",
-			"examples": []any{"additional example"},
+			"type":  "string",
+			"const": "additional",
 		},
 		"unevaluatedItems": map[string]any{
-			"type":     "string",
-			"const":    "unevaluated item",
-			"examples": []any{"item example"},
+			"type":  "string",
+			"const": "unevaluated item",
 		},
 		"unevaluatedProperties": map[string]any{
-			"type":     "string",
-			"const":    "unevaluated property",
-			"examples": []any{"property example"},
+			"type":  "string",
+			"const": "unevaluated property",
 		},
 		"dependencies": map[string]any{
-			"schema dependency": map[string]any{
-				"type":     "string",
-				"const":    "dependency",
-				"examples": []any{"dependency example"},
-			},
 			"required dependency": []any{"first", "second"},
 		},
 	}
 
 	cleaned, ok := cleanToolSchema(schema).(map[string]any)
 	require.True(t, ok)
-	expectedEnums := map[string][]any{
-		"additionalItems":       {"additional"},
-		"unevaluatedItems":      {"unevaluated item"},
-		"unevaluatedProperties": {"unevaluated property"},
+	for _, keyword := range []string{"additionalItems", "unevaluatedItems", "unevaluatedProperties", "dependencies"} {
+		require.NotContains(t, cleaned, keyword)
 	}
-	for keyword, expectedEnum := range expectedEnums {
-		child, ok := cleaned[keyword].(map[string]any)
-		require.True(t, ok)
-		require.Equal(t, expectedEnum, child["enum"])
-		require.NotContains(t, child, "const")
-		require.NotContains(t, child, "examples")
-	}
-
-	dependencies, ok := cleaned["dependencies"].(map[string]any)
-	require.True(t, ok)
-	dependencySchema, ok := dependencies["schema dependency"].(map[string]any)
-	require.True(t, ok)
-	require.Equal(t, []any{"dependency"}, dependencySchema["enum"])
-	require.NotContains(t, dependencySchema, "const")
-	require.NotContains(t, dependencySchema, "examples")
-	require.Equal(t, []any{"first", "second"}, dependencies["required dependency"])
+	require.Equal(t,
+		`[Constraint: additionalItems: {"const":"additional","type":"string"}, `+
+			`dependencies: {"required dependency":["first","second"]}, `+
+			`unevaluatedItems: {"const":"unevaluated item","type":"string"}, `+
+			`unevaluatedProperties: {"const":"unevaluated property","type":"string"}]`,
+		cleaned["description"])
 }
 
 func TestCleanToolSchema_IntersectsStringConstWithEnum(t *testing.T) {
@@ -699,7 +680,7 @@ func TestCleanToolSchema_DropsNonStringConstAndRetainsExistingTypeAndEnum(t *tes
 	require.Equal(t, []any{"8"}, cleaned["enum"])
 }
 
-func TestCleanToolSchema_PreservesNestedOneOfCombinator(t *testing.T) {
+func TestCleanToolSchema_MapsNestedOneOfToAnyOf(t *testing.T) {
 	schema := map[string]any{
 		"type": "object",
 		"properties": map[string]any{
@@ -718,12 +699,13 @@ func TestCleanToolSchema_PreservesNestedOneOfCombinator(t *testing.T) {
 	require.True(t, ok)
 	valueSchema, ok := properties["value"].(map[string]any)
 	require.True(t, ok)
-	oneOf, ok := valueSchema["oneOf"].([]any)
+	require.NotContains(t, valueSchema, "oneOf")
+	anyOf, ok := valueSchema["anyOf"].([]any)
 	require.True(t, ok)
-	require.Len(t, oneOf, 2)
-	firstBranch, ok := oneOf[0].(map[string]any)
+	require.Len(t, anyOf, 2)
+	firstBranch, ok := anyOf[0].(map[string]any)
 	require.True(t, ok)
-	secondBranch, ok := oneOf[1].(map[string]any)
+	secondBranch, ok := anyOf[1].(map[string]any)
 	require.True(t, ok)
 	require.Equal(t, []any{"a"}, firstBranch["enum"])
 	require.Equal(t, []any{"b"}, secondBranch["enum"])
@@ -871,6 +853,65 @@ func TestGeminiMessagesCompatServiceForward_NormalizesWebSearchToolForAIStudio(t
 	require.False(t, hasCamel)
 	_, hasFuncDecl := searchTool["functionDeclarations"]
 	require.False(t, hasFuncDecl)
+}
+
+func TestConvertClaudeMessagesToGeminiGenerateContent_BillingHeader(t *testing.T) {
+	const header = "x-anthropic-billing-header: cch=abc;"
+	text := func(s string) map[string]any { return map[string]any{"type": "text", "text": s} }
+	chat, err := chatCompletionsToResponses(nil, &apicompat.ChatCompletionsRequest{
+		Messages: []apicompat.ChatMessage{
+			{Role: "system", Content: json.RawMessage(fmt.Sprintf("%q", header))},
+			{Role: "developer", Content: json.RawMessage(`"chat context"`)},
+		},
+	})
+	require.NoError(t, err)
+	responses := &apicompat.ResponsesRequest{
+		Instructions: header,
+		Input:        json.RawMessage(`[{"role":"developer","content":"extra context"}]`),
+	}
+	mergedSystem := func(req *apicompat.ResponsesRequest) json.RawMessage {
+		converted, err := apicompat.ResponsesToAnthropicRequest(req)
+		require.NoError(t, err)
+		return converted.System
+	}
+
+	for _, tc := range []struct {
+		name   string
+		system any
+		want   string
+	}{
+		{"header string", header, ""},
+		{"header block only", []any{text(header)}, ""},
+		{"mixed blocks", []any{text(header), text("first "), text(header), text(" second"), text(header)}, "first \n second"},
+		{"chat system and developer", mergedSystem(chat), "chat context"},
+		{"responses instructions and developer", mergedSystem(responses), "extra context"},
+		{"multiline block", []any{text("first "), text(header + "\r\n second\n\nthird")}, "first \n second\n\nthird"},
+		{"later header line", "keep\n" + header, "keep\n" + header},
+		{"plain string", " plain ", "plain"},
+		{"leading space", " " + header, header},
+		{"different case", []any{text("X-anthropic-billing-header: value")}, "X-anthropic-billing-header: value"},
+		{"missing separator space", "x-anthropic-billing-header:value", "x-anthropic-billing-header:value"},
+		{"embedded header", []any{text("see " + header), nil, text(" "), text("last")}, "see " + header + "\nlast"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body, err := json.Marshal(map[string]any{
+				"system":   tc.system,
+				"messages": []any{map[string]any{"role": "user", "content": header}},
+			})
+			require.NoError(t, err)
+			out, err := convertClaudeMessagesToGeminiGenerateContent(body, "gemini-2.5-flash")
+			require.NoError(t, err)
+
+			var req map[string]any
+			require.NoError(t, json.Unmarshal(out, &req))
+			require.Equal(t, []any{map[string]any{"role": "user", "parts": []any{map[string]any{"text": header}}}}, req["contents"])
+			if tc.want == "" {
+				require.NotContains(t, req, "systemInstruction")
+			} else {
+				require.Equal(t, map[string]any{"parts": []any{map[string]any{"text": tc.want}}}, req["systemInstruction"])
+			}
+		})
+	}
 }
 
 func TestConvertClaudeMessagesToGeminiGenerateContent_AddsThoughtSignatureForToolUse(t *testing.T) {
