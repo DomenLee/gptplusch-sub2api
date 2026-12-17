@@ -131,7 +131,7 @@ func (s *OpenAIGatewayService) checkOpenAIAutoGroupMembership(ctx context.Contex
 	if err != nil {
 		return err
 	}
-	if !openAIStickyAccountMatchesGroup(current, &group.ID) {
+	if !current.matchesSchedulingGroup(&group.ID) {
 		return &UpstreamFailoverError{StatusCode: http.StatusServiceUnavailable, ResponseBody: []byte(`{"error":{"message":"Account is no longer bound to this group; select another account"}}`)}
 	}
 	return nil
