@@ -26,7 +26,7 @@ jobs:
         run: bash deploy/tests/production-release-test.sh
 
   shell:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v6
       - name: Check deployment scripts
