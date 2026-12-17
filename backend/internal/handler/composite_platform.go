@@ -198,11 +198,7 @@ func stampForwardRequestedReasoningEffort(result *service.ForwardResult, request
 
 func applyOpenAIReasoningEffortPolicyForRequest(c *gin.Context, apiKey *service.APIKey, body []byte) ([]byte, bool, error) {
 	bindRequestedReasoningEffort(c, body, strings.TrimSpace(gjson.GetBytes(body, "model").String()))
-	maxEffort, mappings, overLimit, ok := openAIReasoningEffortPolicyForRequest(c, apiKey)
-	if !ok {
-		return body, false, nil
-	}
-	return service.ApplyOpenAIReasoningEffortPolicy(body, maxEffort, mappings, overLimit)
+	return applyOpenAIGroupReasoningEffortPolicy(c, apiKey, body)
 }
 
 func applyOpenAIReasoningEffortPolicyForRequestWithFields(
@@ -212,6 +208,11 @@ func applyOpenAIReasoningEffortPolicyForRequestWithFields(
 	model, reasoningEffort, reasoningEffortTop, outputConfigEffort string,
 ) ([]byte, bool, error) {
 	bindRequestedReasoningEffortWithFields(c, body, strings.TrimSpace(model), reasoningEffort, reasoningEffortTop, outputConfigEffort)
+	return applyOpenAIGroupReasoningEffortPolicy(c, apiKey, body)
+}
+
+// 自动路由终选后仅重算分组策略，避免用已限幅的转发值覆盖入口记录的原始请求值。
+func applyOpenAIGroupReasoningEffortPolicy(c *gin.Context, apiKey *service.APIKey, body []byte) ([]byte, bool, error) {
 	maxEffort, mappings, overLimit, ok := openAIReasoningEffortPolicyForRequest(c, apiKey)
 	if !ok {
 		return body, false, nil
