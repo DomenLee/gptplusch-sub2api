@@ -96,7 +96,8 @@ func openAIWSTTFTModeHTTPExpectedMs(t *testing.T, events []openAIWSTTFTModeTestE
 		if strings.HasPrefix(eventType, "codex.") {
 			continue
 		}
-		if openAIStreamDataStartsTTFT(event.payload, eventType, false, mode) {
+		if mode == OpenAITTFTModeFirstEvent && openAIStreamDataStartsFirstEvent(event.payload, eventType) ||
+			mode != OpenAITTFTModeFirstEvent && openAIStreamDataStartsTTFT(event.payload, eventType, false, mode) {
 			return elapsed
 		}
 	}
@@ -105,7 +106,7 @@ func openAIWSTTFTModeHTTPExpectedMs(t *testing.T, events []openAIWSTTFTModeTestE
 }
 
 func TestOpenAIWSPassthroughFirstTokenFollowsTTFTMode(t *testing.T) {
-	for _, mode := range []string{OpenAITTFTModeSemantic, OpenAITTFTModeVisible} {
+	for _, mode := range []string{OpenAITTFTModeSemantic, OpenAITTFTModeVisible, OpenAITTFTModeFirstEvent} {
 		t.Run(mode, func(t *testing.T) {
 			for _, client := range []struct {
 				name  string

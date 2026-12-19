@@ -1616,6 +1616,9 @@ func openAIWSFirstTokenEventFunc(mode string) func(eventType string, message []b
 		if strings.HasPrefix(strings.TrimSpace(eventType), "codex.") {
 			return false
 		}
+		if mode == OpenAITTFTModeFirstEvent {
+			return openAIStreamDataStartsFirstEvent(string(message), eventType)
+		}
 		return openAIStreamDataStartsTTFT(string(message), eventType, false, mode)
 	}
 }

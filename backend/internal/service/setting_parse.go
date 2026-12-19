@@ -1003,8 +1003,11 @@ func (s *SettingService) parseSettings(settings map[string]string) *SystemSettin
 }
 
 func normalizeOpenAITTFTMode(mode string) string {
-	if strings.EqualFold(strings.TrimSpace(mode), OpenAITTFTModeVisible) {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case OpenAITTFTModeVisible:
 		return OpenAITTFTModeVisible
+	case OpenAITTFTModeFirstEvent:
+		return OpenAITTFTModeFirstEvent
 	}
 	return OpenAITTFTModeSemantic
 }
