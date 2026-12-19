@@ -46,6 +46,8 @@
 
 `deploy/install-vultr-zero-downtime-guard.sh` 独立安装发布守卫，安装前备份旧脚本、NAT 规则和已有状态。安装本身不部署应用，不重载 Caddy，不修改业务开关。首字统计的 `semantic` 设置保持原样。
 
+网络前提：加载 `br_netfilter` 并开启桥接包的 iptables 处理；仅生产出口桥启用 `route_localnet`，配合限定目标端口／原始目的地址的 SNAT。安装保存原值，`guard-backups/<时间>/ROLLBACK_INFRA.sh` 可在尚未应用切流时恢复原守卫、原网络参数并移除专用 NAT 链。已有应用切流时须先回切并排空，再卸载基础设施；不能直接覆盖旧脚本绕过状态。
+
 ```sh
 sudo bash deploy/install-vultr-zero-downtime-guard.sh
 sudo python3 /usr/local/lib/sub2api/vultr_rollout.py status
