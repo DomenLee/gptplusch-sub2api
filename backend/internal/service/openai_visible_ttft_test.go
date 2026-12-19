@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -72,6 +73,17 @@ func TestOpenAIResponsesTTFTStartsAtCompletedImage(t *testing.T) {
 }
 
 func TestOpenAINativeMetadataAndKeepaliveDoNotDisarmFirstOutputTimeout(t *testing.T) {
+	for _, mode := range []string{OpenAITTFTModeSemantic, OpenAITTFTModeFirstEvent} {
+		t.Run(mode, func(t *testing.T) {
+			resetGatewayForwardingSettingsCacheForTest(t)
+			gatewayForwardingCache.Store(&cachedGatewayForwardingSettings{openAITTFTMode: mode, expiresAt: time.Now().Add(time.Minute).UnixNano()})
+			assertOpenAIMetadataKeepsFirstOutputTimeout(t)
+		})
+	}
+}
+
+func assertOpenAIMetadataKeepsFirstOutputTimeout(t *testing.T) {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 	svc := &OpenAIGatewayService{cfg: &config.Config{Gateway: config.GatewayConfig{
 		MaxLineSize:                     defaultMaxLineSize,
@@ -123,7 +135,7 @@ func TestOpenAIResponsesTTFTDefaultsToSemanticOutput(t *testing.T) {
 	}
 }
 
-func runSyntheticVisibleTTFTStream(t *testing.T, passthrough bool, visibleDelay time.Duration, timeoutSeconds int, ttftMode string, visibleEvent string) *openaiStreamingResult {
+func runSyntheticVisibleTTFTStream(t *testing.T, passthrough bool, visibleDelay time.Duration, timeoutSeconds int, ttftMode string, visibleEvent string, semanticDelay ...time.Duration) *openaiStreamingResult {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	mode := ttftMode
@@ -144,6 +156,9 @@ func runSyntheticVisibleTTFTStream(t *testing.T, passthrough bool, visibleDelay 
 		defer close(writerDone)
 		defer func() { _ = writer.Close() }()
 		_, _ = io.WriteString(writer, "data: {\"type\":\"response.created\",\"response\":{\"id\":\"resp_test\"}}\n\n")
+		if len(semanticDelay) > 0 {
+			time.Sleep(semanticDelay[0])
+		}
 		_, _ = io.WriteString(writer, "data: {\"type\":\"response.output_item.added\",\"item\":{\"id\":\"item_test\",\"type\":\"reasoning\",\"summary\":[]}}\n\n")
 		time.Sleep(visibleDelay)
 		_, _ = io.WriteString(writer, "data: "+visibleEvent+"\n\n")
@@ -156,26 +171,91 @@ func runSyntheticVisibleTTFTStream(t *testing.T, passthrough bool, visibleDelay 
 	resp := &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: reader}
 	account := &Account{ID: 1, Name: "account_test", Platform: PlatformOpenAI}
 	started := time.Now()
+	ctx := context.Background()
+	state := newOpenAIFirstServeState(account, "test-ttft", started)
+	lease := &openAIFirstServeHTTPLease{kind: "stream", entry: &openAIFirstServeHTTPEntry{state: state}, uses: state.uses}
+	ctx = context.WithValue(ctx, openAIFirstServeHTTPKey{}, lease)
 
 	var result *openaiStreamingResult
 	var err error
 	if passthrough {
 		var passthroughResult *openaiStreamingResultPassthrough
-		passthroughResult, err = svc.handleStreamingResponsePassthrough(context.Background(), resp, c, account, started, "test-model", "test-model")
+		passthroughResult, err = svc.handleStreamingResponsePassthrough(ctx, resp, c, account, started, "test-model", "test-model")
 		if passthroughResult != nil {
 			result = &openaiStreamingResult{firstTokenMs: passthroughResult.firstTokenMs}
 		}
 	} else {
-		result, err = svc.handleStreamingResponse(context.Background(), resp, c, account, started, "test-model", "test-model")
+		result, err = svc.handleStreamingResponse(ctx, resp, c, account, started, "test-model", "test-model")
 	}
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	require.Contains(t, recorder.Body.String(), `"type":"response.output_item.added"`)
 	require.Contains(t, recorder.Body.String(), visibleEvent)
+	if mode == OpenAITTFTModeFirstEvent && len(semanticDelay) > 0 {
+		require.True(t, lease.observed)
+		require.NotNil(t, state.status.FirstTokenMs)
+		require.GreaterOrEqual(t, *state.status.FirstTokenMs, int(semanticDelay[0].Milliseconds()), "first-serve observation must still wait for semantic output")
+	}
 	select {
 	case <-writerDone:
 	case <-time.After(time.Second):
 		t.Fatal("synthetic upstream writer did not exit")
 	}
 	return result
+}
+
+func TestOpenAIResponsesTTFTFirstEvent(t *testing.T) {
+	for _, passthrough := range []bool{false, true} {
+		name := "native"
+		if passthrough {
+			name = "passthrough"
+		}
+		t.Run(name, func(t *testing.T) {
+			result := runSyntheticVisibleTTFTStream(t, passthrough, 120*time.Millisecond, 0, OpenAITTFTModeFirstEvent,
+				`{"type":"response.output_text.delta","delta":"test output"}`, 250*time.Millisecond)
+			require.NotNil(t, result.firstTokenMs)
+			require.Less(t, *result.firstTokenMs, 200, "metric should record response.created before semantic output")
+		})
+	}
+}
+
+func TestOpenAIResponsesTTFTFirstEventClassification(t *testing.T) {
+	for _, eventType := range []string{"response.created", "response.queued", "response.in_progress", "response.output_text.delta"} {
+		require.True(t, openAIStreamDataStartsFirstEvent(`{"type":"`+eventType+`"}`, ""), eventType)
+	}
+	for _, data := range []string{"", "[DONE]", "invalid", "null", "[]", "{}", `{"type":"keepalive"}`, `{"type":"codex.rate_limits"}`, `{"type":"error"}`, `{"type":"response.failed"}`, `{"type":"response.error"}`} {
+		require.False(t, openAIStreamDataStartsFirstEvent(data, ""), data)
+	}
+	require.True(t, openAIStreamDataStartsFirstEvent(`{"response":{"id":"test"}}`, "response.created"))
+	require.False(t, openAIStreamDataStartsFirstEvent("[]", "response.created"))
+}
+
+func TestOpenAIResponsesTTFTFirstEventPreservesFailover(t *testing.T) {
+	for _, passthrough := range []bool{false, true} {
+		name := "native"
+		if passthrough {
+			name = "passthrough"
+		}
+		t.Run(name, func(t *testing.T) {
+			resetGatewayForwardingSettingsCacheForTest(t)
+			gatewayForwardingCache.Store(&cachedGatewayForwardingSettings{openAITTFTMode: OpenAITTFTModeFirstEvent, expiresAt: time.Now().Add(time.Minute).UnixNano()})
+			svc := &OpenAIGatewayService{cfg: &config.Config{}}
+			body := "data: {\"type\":\"response.created\",\"response\":{\"id\":\"test\"}}\n\n" +
+				"data: {\"type\":\"response.failed\",\"response\":{\"id\":\"test\",\"error\":{\"code\":\"server_error\",\"message\":\"upstream unavailable\"}}}\n\n"
+			resp := &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}
+			recorder := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(recorder)
+			c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
+			account := &Account{ID: 1, Platform: PlatformOpenAI}
+			var err error
+			if passthrough {
+				_, err = svc.handleStreamingResponsePassthrough(c.Request.Context(), resp, c, account, time.Now(), "test", "test")
+			} else {
+				_, err = svc.handleStreamingResponse(c.Request.Context(), resp, c, account, time.Now(), "test", "test")
+			}
+			var failoverErr *UpstreamFailoverError
+			require.ErrorAs(t, err, &failoverErr)
+			require.Empty(t, recorder.Body.String(), "first-event measurement must not release buffered metadata")
+		})
+	}
 }

@@ -5312,6 +5312,9 @@
                   <option value="visible">
                     {{ t("admin.settings.gatewayForwarding.openaiTTFTModeVisible") }}
                   </option>
+                  <option value="first_event">
+                    {{ t("admin.settings.gatewayForwarding.openaiTTFTModeFirstEvent") }}
+                  </option>
                 </select>
                 <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
                   {{ t("admin.settings.gatewayForwarding.openaiTTFTModeHint") }}
@@ -11548,7 +11551,9 @@ async function saveSettings() {
       max_claude_code_version: form.max_claude_code_version,
       allow_ungrouped_key_scheduling: form.allow_ungrouped_key_scheduling,
       openai_ttft_mode:
-        form.openai_ttft_mode === "visible" ? "visible" : "semantic",
+        ["visible", "first_event"].includes(form.openai_ttft_mode)
+          ? form.openai_ttft_mode
+          : "semantic",
       enable_fingerprint_unification: form.enable_fingerprint_unification,
       enable_metadata_passthrough: form.enable_metadata_passthrough,
       enable_cch_signing: form.enable_cch_signing,

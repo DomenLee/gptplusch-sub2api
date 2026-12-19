@@ -1496,10 +1496,14 @@ describe("admin SettingsView payment visible method controls", () => {
     expect(payload.grok_cross_client_model_map_enabled).toBe(false);
   });
 
-  it("loads and saves the OpenAI Responses first-token metric mode", async () => {
+  it.each([
+    ["visible", "semantic"],
+    ["semantic", "first_event"],
+    ["first_event", "visible"],
+  ])("loads and saves the OpenAI Responses first-token metric mode (%s → %s)", async (initial, selected) => {
     getSettings.mockResolvedValueOnce({
       ...baseSettingsResponse,
-      openai_ttft_mode: "visible",
+      openai_ttft_mode: initial,
     });
     const wrapper = mountView();
 
@@ -1507,14 +1511,16 @@ describe("admin SettingsView payment visible method controls", () => {
     await openGatewayTab(wrapper);
 
     const modeSelect = wrapper.get('[data-testid="openai-ttft-mode"]');
-    expect((modeSelect.element as HTMLSelectElement).value).toBe("visible");
+    expect((modeSelect.element as HTMLSelectElement).value).toBe(initial);
+    expect(modeSelect.findAll("option").map((option) => option.attributes("value")))
+      .toEqual(["semantic", "visible", "first_event"]);
 
-    await modeSelect.setValue("semantic");
+    await modeSelect.setValue(selected);
     await wrapper.find("form").trigger("submit.prevent");
     await flushPromises();
 
     const payload = updateSettings.mock.calls.at(-1)?.[0] as Record<string, unknown>;
-    expect(payload.openai_ttft_mode).toBe("semantic");
+    expect(payload.openai_ttft_mode).toBe(selected);
   });
 
   it("loads fail-safe-off Ollama Cloud usage refresh settings and saves an explicit opt-in", async () => {

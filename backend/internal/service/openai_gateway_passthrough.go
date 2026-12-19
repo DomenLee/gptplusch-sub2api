@@ -1509,7 +1509,23 @@ func openAIStreamDataStartsTTFT(data, eventType string, forceOutput bool, mode s
 	if mode == OpenAITTFTModeVisible {
 		return openAIStreamDataStartsVisibleOutput(data, eventType)
 	}
+	// first_event is measured separately; output observation and stream control
+	// keep the legacy semantic boundary even when reporting an earlier metric.
 	return forceOutput || openAIStreamDataStartsSemanticTTFT(data, eventType)
+}
+
+func openAIStreamDataStartsFirstEvent(data, eventType string) bool {
+	if !gjson.Valid(data) || !gjson.Parse(data).IsObject() {
+		return false
+	}
+	eventType = strings.TrimSpace(eventType)
+	if eventType == "" {
+		eventType = strings.TrimSpace(gjson.Get(data, "type").String())
+	}
+	if eventType == "response.failed" || eventType == "response.error" {
+		return false
+	}
+	return strings.HasPrefix(eventType, "response.")
 }
 
 // openAIStreamFailedEventErrorCode 提取流内 failed 事件的错误码（小写），
@@ -2284,6 +2300,7 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 	var firstTokenMs *int
 	responseID := ""
 	ttftMode := s.openAITTFTMode(ctx)
+	var firstEventMs *int
 	clientDisconnected := false
 	sawDone := false
 	sawTerminalEvent := false
@@ -2409,9 +2426,13 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 
 	needModelReplace := strings.TrimSpace(originalModel) != "" && strings.TrimSpace(mappedModel) != "" && strings.TrimSpace(originalModel) != strings.TrimSpace(mappedModel)
 	resultWithUsage := func() *openaiStreamingResultPassthrough {
+		reportedFirstTokenMs := firstTokenMs
+		if ttftMode == OpenAITTFTModeFirstEvent {
+			reportedFirstTokenMs = firstEventMs
+		}
 		return &openaiStreamingResultPassthrough{
 			usage:            usage,
-			firstTokenMs:     firstTokenMs,
+			firstTokenMs:     reportedFirstTokenMs,
 			responseID:       responseID,
 			imageCount:       imageCounter.Count(),
 			imageOutputSizes: imageCounter.Sizes(),
@@ -2580,6 +2601,10 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 				dataBytes = sanitizedData
 				trimmedData = strings.TrimSpace(string(sanitizedData))
 				line = "data: " + string(sanitizedData)
+			}
+			if ttftMode == OpenAITTFTModeFirstEvent && firstEventMs == nil && openAIStreamDataStartsFirstEvent(trimmedData, eventType) {
+				ms := int(time.Since(startTime).Milliseconds())
+				firstEventMs = &ms
 			}
 			lineStartsClientOutput = forceFlushFailedEvent || openAIStreamDataStartsClientOutput(trimmedData, eventType)
 			if lineStartsClientOutput && trimmedData != "[DONE]" && !openAIStreamEventTypeIsTerminal(eventType) {

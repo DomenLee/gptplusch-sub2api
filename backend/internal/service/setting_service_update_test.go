@@ -238,6 +238,34 @@ func TestSettingService_UpdateSettings_PersistsCompactHomeEnabled(t *testing.T) 
 	require.Equal(t, "true", repo.updates[SettingKeyCompactHomeEnabled])
 }
 
+func TestSettingService_UpdateSettings_OpenAITTFTMode(t *testing.T) {
+	for _, tc := range []struct{ input, want string }{
+		{"", OpenAITTFTModeSemantic},
+		{"semantic", OpenAITTFTModeSemantic},
+		{"visible", OpenAITTFTModeVisible},
+		{"first_event", OpenAITTFTModeFirstEvent},
+		{" FIRST_EVENT ", OpenAITTFTModeFirstEvent},
+	} {
+		t.Run(tc.input, func(t *testing.T) {
+			resetGatewayForwardingSettingsCacheForTest(t)
+			repo := &gatewayTTLSettingRepo{data: map[string]string{}}
+			svc := NewSettingService(repo, &config.Config{})
+			require.NoError(t, svc.UpdateSettings(context.Background(), &SystemSettings{OpenAITTFTMode: tc.input}))
+			require.Equal(t, tc.want, repo.data[SettingKeyOpenAITTFTMode])
+			require.Equal(t, tc.want, svc.GetOpenAITTFTMode(context.Background()))
+			settings, err := svc.GetAllSettings(context.Background())
+			require.NoError(t, err)
+			require.Equal(t, tc.want, settings.OpenAITTFTMode)
+		})
+	}
+	t.Run("reject unknown mode", func(t *testing.T) {
+		repo := &settingUpdateRepoStub{}
+		svc := NewSettingService(repo, &config.Config{})
+		require.Error(t, svc.UpdateSettings(context.Background(), &SystemSettings{OpenAITTFTMode: "unknown"}))
+		require.Empty(t, repo.updates)
+	})
+}
+
 func TestSettingService_UpdateSettings_DefaultSubscriptions_ValidGroup(t *testing.T) {
 	repo := &settingUpdateRepoStub{}
 	groupReader := &defaultSubGroupReaderStub{
