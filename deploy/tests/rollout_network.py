@@ -51,6 +51,7 @@ def client(path, target):
 
 
 def setup():
+    cmd("ip", "link", "set", "lo", "up")
     cmd("sysctl", "-w", "net.ipv4.ip_forward=1")
     cmd("sysctl", "-w", "net.bridge.bridge-nf-call-iptables=1")
     for label, subnet in (("a", "172.30.88"), ("b", "172.30.90")):

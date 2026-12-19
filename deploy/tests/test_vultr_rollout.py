@@ -79,6 +79,18 @@ class RolloutTests(unittest.TestCase):
         persisted = json.loads(self.ctl.path.read_text())
         self.assertEqual(persisted["active"], ANCHOR)
 
+    def test_unhealthy_active_falls_back_without_stopping_streams(self):
+        self.ctl.state.update(active=GREEN, previous=ANCHOR, retain_until=10**12)
+        def route(n):
+            if n == GREEN:
+                raise m.RolloutError("candidate unhealthy")
+        with patch.object(self.ctl, "init"), patch.object(self.ctl, "check_node"), \
+                patch.object(self.ctl, "route", side_effect=route), patch.object(m, "run") as run:
+            self.ctl.recover()
+        run.assert_not_called()
+        self.assertEqual(self.ctl.state["active"], ANCHOR)
+        self.assertIn(GREEN, self.ctl.state["retired"])
+
     def test_recovery_after_commit_keeps_new(self):
         self.ctl.state.update(active=GREEN, previous=ANCHOR, retain_until=10**12)
         with patch.object(self.ctl, "init"), patch.object(self.ctl, "route") as route, \

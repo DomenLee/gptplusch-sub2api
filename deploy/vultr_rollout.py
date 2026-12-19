@@ -273,7 +273,16 @@ class Controller:
             self.state["candidate"] = None
             self.state.pop("pending_name", None)
             self.save()
-        self.route(self.state["active"])
+        try:
+            self.route(self.state["active"])
+        except RolloutError:
+            if self.state["active"] == self.state["anchor"]:
+                raise
+            # A candidate may become unhealthy after CI's observation window.
+            # Keep serving on the retained healthy instance, without killing streams.
+            if not self.state.get("previous"):
+                self.state["previous"] = self.state["anchor"]
+            self.rollback()
         # Keep the preceding app during a rollback window; never retire the anchor.
         if time.time() >= self.state.get("retain_until", 0):
             self.reap()
@@ -296,6 +305,7 @@ class Controller:
         self.state.update(phase="stable", candidate=None, previous=None,
                           retain_until=time.time() + 300)
         self.save()
+        atomic(self.root / "deployed-commit.txt", previous["image"].removeprefix(IMAGE) + "\n")
         print("rollback=complete active=" + previous["name"], flush=True)
 
     def ips(self):
