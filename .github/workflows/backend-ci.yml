@@ -35,6 +35,8 @@ jobs:
           /bin/bash deploy/tests/aws-ssm-deploy-test.sh
           /bin/bash -n deploy/vultr-ssh-deploy.sh
           /bin/bash deploy/tests/vultr-ssh-deploy-test.sh
+          /bin/bash -n deploy/install-vultr-zero-downtime-guard.sh
+          python3 -m unittest discover -s deploy/tests -p 'test_vultr_rollout.py'
           /bin/bash -n deploy/vultr-ssh-command.sh
           /bin/bash -n deploy/apple-container.sh
           /bin/bash deploy/tests/apple-container-test.sh
@@ -133,3 +135,15 @@ jobs:
       - run: python -m pip install -r .github/release-tools/requirements-release.txt
       - run: python -m unittest discover -s .github/release-tools -p 'test_release_matrix.py'
       - run: bash -n .github/release-tools/release-images.sh
+
+  rollout-network:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build isolated Linux network test fixture
+        run: docker build -t sub2api-rollout-test -f deploy/tests/Dockerfile.rollout deploy/tests
+      - name: Verify all ingress paths preserve SSE and WebSocket on cutover and rollback
+        run: |
+          sudo modprobe br_netfilter
+          docker run --rm --privileged -v "$PWD/deploy:/fixture:ro" sub2api-rollout-test
