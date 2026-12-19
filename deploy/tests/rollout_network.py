@@ -34,7 +34,7 @@ def client(path, target):
             time.sleep(.05)
         assert echo(ws) == "blue:probe"
         green = connect(target, 8080)
-        assert echo(green) == "green:probe"
+        assert echo(green) == "green:probe", "cutover failed on " + path
         body = first + sse.read()
         assert body.count(b"data:") == 20, body
         ready.with_suffix(".switched").touch()
@@ -52,6 +52,7 @@ def client(path, target):
 
 def setup():
     cmd("sysctl", "-w", "net.ipv4.ip_forward=1")
+    cmd("sysctl", "-w", "net.bridge.bridge-nf-call-iptables=1")
     for label, subnet in (("a", "172.30.88"), ("b", "172.30.90")):
         bridge = "bridge" + label
         cmd("ip", "link", "add", bridge, "type", "bridge")

@@ -144,4 +144,6 @@ jobs:
       - name: Build isolated Linux network test fixture
         run: docker build -t sub2api-rollout-test -f deploy/tests/Dockerfile.rollout deploy/tests
       - name: Verify all ingress paths preserve SSE and WebSocket on cutover and rollback
-        run: docker run --rm --privileged -v "$PWD/deploy:/fixture:ro" sub2api-rollout-test
+        run: |
+          sudo modprobe br_netfilter
+          docker run --rm --privileged -v "$PWD/deploy:/fixture:ro" sub2api-rollout-test
