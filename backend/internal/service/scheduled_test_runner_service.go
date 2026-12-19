@@ -44,7 +44,8 @@ func NewScheduledTestRunnerService(
 
 // Start begins the cron ticker (every minute).
 func (s *ScheduledTestRunnerService) Start() {
-	if s == nil {
+	// The retained ingress instance owns scheduled tests during a rolling release.
+	if s == nil || (s.cfg != nil && s.cfg.DeploymentCandidate) {
 		return
 	}
 	s.startOnce.Do(func() {
