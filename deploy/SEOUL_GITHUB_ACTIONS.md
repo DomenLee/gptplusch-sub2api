@@ -1,6 +1,6 @@
 # 首尔正式发布
 
-仅 `DomenLee/gptplusch-sub2api` 的 `main` 发布。PR 必须先通过受保护分支的全部检查。合并或手动重跑 `main` 后，`docker-image.yml` 构建 GHCR 完整 SHA 镜像，把本次构建的 digest 和 SHA 交给首尔；不允许回退到东京目标。`shell` 使用 macOS 15 ARM 运行原有脚本及首尔测试。
+仅 `DomenLee/gptplusch-sub2api` 的 `main` 发布。PR 必须先通过受保护分支的全部检查。合并或手动重跑 `main` 后，`docker-image.yml` 构建 GHCR 完整 SHA 镜像，把本次构建的 digest 和 SHA 交给首尔；不允许回退到东京目标。`shell` 使用 Ubuntu 运行原有脚本及首尔测试。仅 Apple 测试在 Linux 使用 BSD stat 参数映射及 JSON 字段解析适配；macOS 仍使用系统命令。
 
 ## 独立配置（管理员安装，非应用发布）
 

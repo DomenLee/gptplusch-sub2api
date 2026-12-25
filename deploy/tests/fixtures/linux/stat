@@ -1,0 +1,10 @@
+#!/bin/bash
+# Translate only the BSD stat formats used by the Apple lifecycle test.
+set -eu
+if [[ $# == 3 && $1 == -f ]]; then
+    case "$2" in
+        %Lp) exec /usr/bin/stat -c %a -- "$3" ;;
+        %u) exec /usr/bin/stat -c %u -- "$3" ;;
+    esac
+fi
+exec /usr/bin/stat "$@"
