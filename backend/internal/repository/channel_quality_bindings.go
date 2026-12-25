@@ -37,7 +37,7 @@ func (b channelQualityBindings) DirectGroups(ctx context.Context, keys []string)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var pos int
 		var g service.Group

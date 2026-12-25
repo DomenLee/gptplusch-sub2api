@@ -49,7 +49,7 @@ func staticPelican(raw string) bool {
 				if name == "href" || name == "base" || name == "style" || strings.HasPrefix(name, "on") || strings.Contains(value, "\\") || strings.Contains(value, "/*") {
 					return false
 				}
-				if strings.Contains(value, "url") && !(strings.HasPrefix(value, "url(#") && strings.Count(value, "(") == 1 && strings.HasSuffix(value, ")")) {
+				if strings.Contains(value, "url") && (!strings.HasPrefix(value, "url(#") || strings.Count(value, "(") != 1 || !strings.HasSuffix(value, ")")) {
 					return false
 				}
 			}
