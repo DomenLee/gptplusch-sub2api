@@ -1,4 +1,6 @@
-# GitHub Actions → Vultr 自动部署
+# GitHub Actions → Vultr 自动部署（历史记录）
+
+> 仅保留供东京旧环境维护。当前正式发布请使用[首尔发布流程](SEOUL_GITHUB_ACTIONS.md)，禁止将下列东京参数用于首尔。
 
 `main` 是唯一正式集成及生产发布分支。所有改动先通过 Pull Request 合并到 `main`，再由 GitHub Actions 执行版本校验、CI、GHCR 镜像构建和 Vultr 部署。生产只部署 `ghcr.io/domenlee/sub2api:<main 完整提交 SHA>`，不使用 `latest` 部署，也不从 `custom-ui` 发布。
 

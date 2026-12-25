@@ -1,0 +1,14 @@
+[Unit]
+Description=Sub2API Seoul guarded release %i
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+UMask=0077
+WorkingDirectory=/opt/sub2api-seoul
+ExecStart=/usr/bin/python3 -I /usr/local/lib/sub2api-seoul/seoul_release.py %i
+TimeoutStartSec=30min
+TimeoutStopSec=6min
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=read-only
