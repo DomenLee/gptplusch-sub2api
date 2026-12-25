@@ -3,6 +3,7 @@
 package admin
 
 import (
+	"context"
 	"net/http"
 	"testing"
 
@@ -202,4 +203,22 @@ func TestUpdateSettingsSubscriptionEnabledIsWritableAndKeptWhenOmitted(t *testin
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.Equal(t, "false", repo.values[service.SettingKeySubscriptionEnabled],
 		"a payload without subscription_enabled must not flip the stored value back to true")
+}
+
+func TestChannelQualitySettingsPersistSelection(t *testing.T) {
+	h, repo := newStepUpSwitchTestHandler(t, nil)
+	for _, ids := range [][]int64{{9, 17}, {}, nil} {
+		payload := service.ChannelQualitySettings{GroupIDs: ids, JudgeMonitorID: 5}
+		for _, body := range []map[string]any{{service.SettingKeyChannelQuality: payload}, {"site_name": "Gateway"}} {
+			rec := doUpdateSettings(t, h, body, nil)
+			require.Equal(t, http.StatusOK, rec.Code)
+			saved, err := h.settingService.GetAllSettings(context.Background())
+			require.NoError(t, err)
+			require.Equal(t, payload, saved.ChannelQuality)
+		}
+	}
+	before := repo.values[service.SettingKeyChannelQuality]
+	rec := doUpdateSettings(t, h, map[string]any{service.SettingKeyChannelQuality: map[string]any{"group_ids": []int64{17, 17}}}, nil)
+	require.Equal(t, http.StatusBadRequest, rec.Code)
+	require.Equal(t, before, repo.values[service.SettingKeyChannelQuality])
 }

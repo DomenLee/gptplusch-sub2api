@@ -335,12 +335,13 @@ type UpdateSettingsRequest struct {
 	PaymentAlipayMobilePrecreateDeepLink *bool `json:"payment_alipay_mobile_precreate_deep_link"`
 
 	// Channel Monitor feature switch
-	ChannelMonitorEnabled                *bool   `json:"channel_monitor_enabled"`
-	ChannelMonitorMode                   *string `json:"channel_monitor_mode"`
-	ChannelMonitorDefaultIntervalSeconds *int    `json:"channel_monitor_default_interval_seconds"`
-	ChannelMonitorHideThroughput         *bool   `json:"channel_monitor_hide_throughput"`
-	ChannelMonitorShowQuota              *bool   `json:"channel_monitor_show_quota"`
-	ChannelMonitorHideUserRanking        *bool   `json:"channel_monitor_hide_user_ranking"`
+	ChannelMonitorEnabled                *bool                           `json:"channel_monitor_enabled"`
+	ChannelMonitorMode                   *string                         `json:"channel_monitor_mode"`
+	ChannelMonitorDefaultIntervalSeconds *int                            `json:"channel_monitor_default_interval_seconds"`
+	ChannelMonitorHideThroughput         *bool                           `json:"channel_monitor_hide_throughput"`
+	ChannelQuality                       *service.ChannelQualitySettings `json:"channel_monitor_quality"`
+	ChannelMonitorShowQuota              *bool                           `json:"channel_monitor_show_quota"`
+	ChannelMonitorHideUserRanking        *bool                           `json:"channel_monitor_hide_user_ranking"`
 
 	// Grok model mapping policy
 	GrokDefaultTextModel           *string `json:"grok_default_text_model"`
@@ -508,6 +509,14 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
+	}
+	quality := previousSettings.ChannelQuality
+	if req.ChannelQuality != nil {
+		if err := req.ChannelQuality.Validate(); err != nil {
+			response.BadRequest(c, err.Error())
+			return
+		}
+		quality = *req.ChannelQuality
 	}
 	previousAuthSourceDefaults, err := h.settingService.GetAuthSourceDefaultSettings(c.Request.Context())
 	if err != nil {
@@ -1942,6 +1951,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 			}
 			return previousSettings.ChannelMonitorHideThroughput
 		}(),
+		ChannelQuality: quality,
 		ChannelMonitorShowQuota: func() bool {
 			if req.ChannelMonitorShowQuota != nil {
 				return *req.ChannelMonitorShowQuota
@@ -2434,6 +2444,7 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		ChannelMonitorMode:                   updatedSettings.ChannelMonitorMode,
 		ChannelMonitorDefaultIntervalSeconds: updatedSettings.ChannelMonitorDefaultIntervalSeconds,
 		ChannelMonitorHideThroughput:         updatedSettings.ChannelMonitorHideThroughput,
+		ChannelQuality:                       updatedSettings.ChannelQuality,
 		ChannelMonitorShowQuota:              updatedSettings.ChannelMonitorShowQuota,
 		ChannelMonitorHideUserRanking:        updatedSettings.ChannelMonitorHideUserRanking,
 

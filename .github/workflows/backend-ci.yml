@@ -26,7 +26,7 @@ jobs:
         run: bash deploy/tests/production-release-test.sh
 
   shell:
-    runs-on: macos-15-intel
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
       - name: Check deployment scripts
@@ -37,6 +37,8 @@ jobs:
           /bin/bash deploy/tests/vultr-ssh-deploy-test.sh
           /bin/bash -n deploy/install-vultr-zero-downtime-guard.sh
           python3 -m unittest discover -s deploy/tests -p 'test_vultr_rollout.py'
+          /bin/bash -n deploy/seoul-ssh-command.sh
+          python3 -m unittest discover -s deploy/tests -p 'test_seoul_release.py'
           /bin/bash -n deploy/vultr-ssh-command.sh
           /bin/bash -n deploy/apple-container.sh
           /bin/bash deploy/tests/apple-container-test.sh

@@ -7195,6 +7195,12 @@
                 </p>
               </div>
 
+              <QualitySettings
+                v-if="activeTab === 'features' && form.channel_monitor_mode === 'v1'"
+                v-model="form.channel_monitor_quality"
+                :groups="qualityGroups"
+              />
+
               <div v-if="form.channel_monitor_mode === 'v2'" class="space-y-4">
                 <div class="flex items-start justify-between gap-4">
                   <div class="min-w-0">
@@ -8964,6 +8970,8 @@ import {
   normalizeRegistrationEmailSuffixDomains,
   parseRegistrationEmailSuffixWhitelistInput,
 } from "@/utils/registrationEmailPolicy";
+import QualitySettings from "@/components/admin/monitor/QualitySettings.vue";
+import type { ChannelQualitySettings } from "@/api/admin/settings";
 import {
   parseFingerprintSignalsToRows,
   serializeFingerprintRowsToJSON,
@@ -9076,6 +9084,7 @@ const adminApiKeyMasked = ref("");
 const adminApiKeyOperating = ref(false);
 const newAdminApiKey = ref("");
 const subscriptionGroups = ref<AdminGroup[]>([]);
+const qualityGroups = ref<AdminGroup[] | null>(null);
 
 // Upstream billing probe state
 const upstreamBillingProbeLoading = ref(true);
@@ -9612,6 +9621,7 @@ type SettingsForm = Omit<
   /** Form always binds a concrete boolean (SystemSettings marks this optional). */
   channel_monitor_hide_throughput: boolean;
   channel_monitor_show_quota: boolean;
+  channel_monitor_quality: ChannelQualitySettings;
   channel_monitor_hide_user_ranking: boolean;
   smtp_password: string;
   turnstile_secret_key: string;
@@ -9946,6 +9956,7 @@ const form = reactive<SettingsForm>({
   channel_monitor_default_interval_seconds: 60,
   channel_monitor_hide_throughput: false,
   channel_monitor_show_quota: false,
+  channel_monitor_quality: { group_ids: null, judge_monitor_id: 0 },
   channel_monitor_hide_user_ranking: false,
   // Available Channels feature switch
   available_channels_enabled: false,
@@ -10977,6 +10988,9 @@ async function loadSettings() {
     form.channel_monitor_hide_throughput = Boolean(
       settings.channel_monitor_hide_throughput
     );
+    form.channel_monitor_quality = settings.channel_monitor_quality ?? {
+      group_ids: null, judge_monitor_id: 0,
+    };
     form.channel_monitor_show_quota = Boolean(
       settings.channel_monitor_show_quota
     );
@@ -11125,6 +11139,9 @@ async function loadSettings() {
 async function loadSubscriptionGroups() {
   try {
     const groups = await adminAPI.groups.getAll();
+    qualityGroups.value = groups.filter(
+      (group) => group.platform === "openai" && group.status === "active" && !group.auto_route_enabled,
+    );
     subscriptionGroups.value = groups.filter(
       (group) =>
         group.subscription_type === "subscription" && group.status === "active",
@@ -11683,6 +11700,7 @@ async function saveSettings() {
         Number(form.channel_monitor_default_interval_seconds) || 60,
       channel_monitor_hide_throughput: Boolean(form.channel_monitor_hide_throughput),
       channel_monitor_show_quota: Boolean(form.channel_monitor_show_quota),
+      channel_monitor_quality: form.channel_monitor_quality,
       channel_monitor_hide_user_ranking: Boolean(form.channel_monitor_hide_user_ranking),
       // Available Channels feature switch
       available_channels_enabled: form.available_channels_enabled,

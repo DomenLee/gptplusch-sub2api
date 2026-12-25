@@ -86,6 +86,7 @@ type channelMonitorUpdateRequest struct {
 }
 
 type channelMonitorResponse struct {
+	QualityGroupID      int64                                `json:"quality_group_id,omitempty"`
 	ID                  int64                                `json:"id"`
 	Name                string                               `json:"name"`
 	Provider            string                               `json:"provider"`
@@ -267,10 +268,22 @@ func (h *ChannelMonitorHandler) List(c *gin.Context) {
 		return
 	}
 
+	var groups map[int64]*service.Group
+	if c.Query("quality_bindings") == "true" {
+		groups, err = h.monitorService.QualityBindings(c.Request.Context(), items)
+		if err != nil {
+			response.ErrorFrom(c, err)
+			return
+		}
+	}
 	summaries := h.batchSummaryFor(c, items)
 	out := make([]*channelMonitorResponse, 0, len(items))
 	for _, m := range items {
-		out = append(out, buildListItemResponse(m, summaries[m.ID]))
+		row := buildListItemResponse(m, summaries[m.ID])
+		if g := groups[m.ID]; g != nil {
+			row.QualityGroupID = g.ID
+		}
+		out = append(out, row)
 	}
 	response.Paginated(c, out, total, page, pageSize)
 }

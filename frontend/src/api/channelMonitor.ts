@@ -21,7 +21,23 @@ export interface MonitorTimelinePoint {
   checked_at: string
 }
 
+export const qualityTasks = ['candy', 'pelican', 'logic', 'code'] as const
+export type QualityTask = typeof qualityTasks[number]
+
+export interface ChannelQuality {
+  group_id?: number
+  score?: number
+  scores?: Partial<Record<QualityTask, number>>
+  failures?: Partial<Record<QualityTask, string>>
+  streak?: Partial<Record<QualityTask, number>>
+  has_image?: boolean
+  status: 'passed' | 'incomplete' | 'rechecking' | 'drawing' | 'weak' | 'suspect' | 'pending' | 'stale' | 'timeout' | 'limited' | 'invalid' | 'configuration' | 'unavailable'
+  passed: number
+  checked_at?: string
+}
+
 export interface UserMonitorView {
+  quality?: ChannelQuality
   id: number
   name: string
   provider: Provider
@@ -54,7 +70,17 @@ export interface UserMonitorModelDetail {
   avg_latency_7d_ms: number | null
 }
 
+export interface QualityDetail {
+  history: ChannelQuality[] | null
+  image?: string
+  sample_at?: number
+  reference?: string
+  reference_at?: number
+  failed?: boolean
+}
+
 export interface UserMonitorDetail {
+  quality?: QualityDetail
   id: number
   name: string
   provider: Provider
@@ -75,8 +101,10 @@ export async function list(options?: { signal?: AbortSignal }): Promise<UserMoni
 /**
  * Get detailed status (multi-window availability + latency) for a single monitor.
  */
-export async function status(id: number): Promise<UserMonitorDetail> {
-  const { data } = await apiClient.get<UserMonitorDetail>(`/channel-monitors/${id}/status`)
+export async function status(id: number, sample?: number): Promise<UserMonitorDetail> {
+  const { data } = await apiClient.get<UserMonitorDetail>(`/channel-monitors/${id}/status`, {
+    params: sample === undefined ? undefined : { quality: 'history', sample },
+  })
   return data
 }
 

@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"strconv"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/domain"
@@ -66,6 +67,7 @@ type channelMonitorUserListItem struct {
 	// LatestQuota 主模型最近配额快照；channel_monitor_show_quota=false 时
 	// 由 userMonitorViewToItem 的调用方传入 false 剥离（服务端脱敏，非仅前端隐藏）。
 	LatestQuota *domain.MonitorQuotaSnapshot `json:"latest_quota,omitempty"`
+	Quality     *service.ChannelQuality      `json:"quality,omitempty"`
 }
 
 // channelMonitorUserTimelinePoint 主模型最近一次检测的 timeline 点。
@@ -78,6 +80,7 @@ type channelMonitorUserTimelinePoint struct {
 }
 
 type channelMonitorUserDetailResponse struct {
+	Quality   *service.ChannelQualityDetail `json:"quality,omitempty"`
 	ID        int64                         `json:"id"`
 	Name      string                        `json:"name"`
 	Provider  string                        `json:"provider"`
@@ -125,6 +128,7 @@ func userMonitorViewToItem(v *service.UserMonitorView, includeQuota bool) channe
 		Availability7d:       v.Availability7d,
 		ExtraModels:          extras,
 		Timeline:             timeline,
+		Quality:              v.Quality,
 	}
 	if includeQuota {
 		item.LatestQuota = v.LatestQuota
@@ -191,5 +195,14 @@ func (h *ChannelMonitorUserHandler) GetStatus(c *gin.Context) {
 		response.ErrorFrom(c, err)
 		return
 	}
-	response.Success(c, userMonitorDetailToResponse(detail))
+	result := userMonitorDetailToResponse(detail)
+	if c.Query("quality") == "history" {
+		at, err := strconv.ParseInt(c.DefaultQuery("sample", "0"), 10, 64)
+		if err != nil || at < 0 {
+			response.BadRequest(c, "invalid sample timestamp")
+			return
+		}
+		result.Quality = h.monitorService.QualityDetail(c.Request.Context(), id, at)
+	}
+	response.Success(c, result)
 }

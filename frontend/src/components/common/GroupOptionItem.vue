@@ -13,6 +13,7 @@
         :show-rate="false"
         class="groupOptionItemBadge"
       />
+      <slot name="quality" />
       <!-- Row 2: description with top spacing -->
       <span
         v-if="description"

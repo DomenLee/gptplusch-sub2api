@@ -1,0 +1,101 @@
+<template>
+  <fieldset class="space-y-3 rounded-xl border border-gray-200 p-4 dark:border-dark-700">
+    <legend class="px-1 text-sm font-semibold">{{ t('channelStatus.quality.settings') }}</legend>
+    <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">{{ t('channelStatus.quality.setup') }}</p>
+    <p v-if="!groups" role="alert" class="text-xs text-amber-700">{{ t('channelStatus.quality.loadGroups') }}</p>
+    <div v-else class="grid max-h-52 gap-2 overflow-y-auto sm:grid-cols-2">
+      <label v-for="group in groups" :key="group.id" class="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox" class="rounded border-gray-300 text-primary-600"
+          :checked="selected.includes(group.id)"
+          :disabled="selected.length >= 32 && !selected.includes(group.id)"
+          @change="toggle(group.id)"
+        />
+        <span class="truncate">{{ group.name }}</span>
+        <small class="text-gray-400">#{{ group.id }}</small>
+      </label>
+    </div>
+    <div class="flex flex-wrap items-center gap-3 text-xs">
+      <span>{{ t('channelStatus.quality.selected', { count: selected.length }) }}</span>
+      <button type="button" class="text-primary-600" @click="update(null)">{{ t('channelStatus.quality.reset') }}</button>
+      <button type="button" class="text-primary-600" @click="update([])">{{ t('channelStatus.quality.clear') }}</button>
+    </div>
+    <p v-if="groups && model.group_ids === null && !selected.length" role="alert" class="text-xs text-amber-700 dark:text-amber-400">
+      {{ t('channelStatus.quality.noDefault') }}
+    </p>
+    <p v-if="groups && loaded && missing.length" role="alert" class="text-xs text-amber-700 dark:text-amber-400">
+      {{ t('channelStatus.quality.noBinding', { names: missing.join('、') }) }}
+    </p>
+    <label class="block">
+      <span class="input-label">{{ t('channelStatus.quality.judge') }}</span>
+      <select v-model="judge" class="input">
+        <option :value="0">{{ t('channelStatus.quality.manual') }}</option>
+        <option v-if="judge && !monitors.some(m => m.id === judge)" :value="judge">#{{ judge }} · {{ t('channelStatus.quality.checkJudge') }}</option>
+        <option v-for="m in monitors" :key="m.id" :value="m.id">#{{ m.id }} · {{ m.name }} · {{ m.primary_model }}</option>
+      </select>
+    </label>
+    <p v-if="loaded && conflicts.length" role="alert" class="text-xs text-amber-700 dark:text-amber-400">
+      {{ t('channelStatus.quality.judgeConflict', { names: conflicts.join('、') }) }}
+    </p>
+    <p v-if="failed" role="alert" class="text-xs text-amber-700">{{ t('channelStatus.quality.loadJudge') }}</p>
+    <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('channelStatus.quality.judgeHint') }}</p>
+  </fieldset>
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { list, type ChannelMonitor } from '@/api/admin/channelMonitor'
+import type { ChannelQualitySettings } from '@/api/admin/settings'
+import type { AdminGroup } from '@/types'
+
+const { t } = useI18n()
+const props = defineProps<{ groups: AdminGroup[] | null }>()
+const model = defineModel<ChannelQualitySettings>({ required: true })
+const monitors = ref<ChannelMonitor[]>([])
+const failed = ref(false)
+const loaded = ref(false)
+const selected = computed(() => model.value.group_ids ?? (props.groups || [])
+  .filter(g => ['pro3x不降智', '不降智ultrafastpro3x'].includes(g.name.toLowerCase().replace(/[\s_·/()（）【】[\]-]/g, '')))
+  .map(g => g.id))
+function groupLabel(id: number) {
+  return `${props.groups?.find(g => g.id === id)?.name ?? ''} #${id}`
+}
+const missing = computed(() => selected.value.filter(id => !monitors.value.some(m => m.quality_group_id === id)).map(groupLabel))
+const conflicts = computed(() => {
+  const reviewer = monitors.value.find(m => m.id === judge.value)
+  if (!reviewer) return []
+  return selected.value.filter(id => {
+    const target = monitors.value.find(m => m.quality_group_id === id)
+    return reviewer.quality_group_id === id || target?.primary_model === reviewer.primary_model
+  }).map(groupLabel)
+})
+const judge = computed({
+  get: () => model.value.judge_monitor_id,
+  set: (id: number) => { model.value = { ...model.value, judge_monitor_id: id } },
+})
+function update(ids: number[] | null) {
+  model.value = { ...model.value, group_ids: ids }
+}
+function toggle(id: number) {
+  update(selected.value.includes(id) ? selected.value.filter(x => x !== id) : [...selected.value, id])
+}
+const controller = new AbortController()
+onUnmounted(() => controller.abort())
+onMounted(async () => {
+  try {
+    let received = 0
+    for (let page = 1; !controller.signal.aborted; page++) {
+      const data = await list({ provider: 'openai', enabled: true, quality_bindings: true, page, page_size: 100 }, { signal: controller.signal })
+      if (controller.signal.aborted) return
+      received += data.items.length
+      monitors.value.push(...data.items.filter(m => m.quality_group_id && m.check_mode !== 'quota'))
+      if (!data.items.length || !data.total || received >= data.total) break
+    }
+    monitors.value.sort((a, b) => a.id - b.id)
+    loaded.value = true
+  } catch {
+    if (!controller.signal.aborted) failed.value = true
+  }
+})
+</script>

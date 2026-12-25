@@ -586,7 +586,11 @@
                 :peak-rate-multiplier="(option as unknown as GroupOption).peakRateMultiplier"
                 :description="(option as unknown as GroupOption).description"
                 :selected="selected"
-              />
+              >
+                <template #quality>
+                  <MonitorQuality v-if="groupQuality[(option as unknown as GroupOption).value]" :quality="groupQuality[(option as unknown as GroupOption).value]" compact />
+                </template>
+              </GroupOptionItem>
             </template>
           </Select>
         </div>
@@ -1188,7 +1192,11 @@
                 selectedKeyForGroup?.group_id === option.value ||
                 (!selectedKeyForGroup?.group_id && option.value === null)
               "
-            />
+            >
+              <template #quality>
+                <MonitorQuality v-if="groupQuality[option.value]" :quality="groupQuality[option.value]" compact />
+              </template>
+            </GroupOptionItem>
           </button>
           <!-- Empty state when search has no results -->
           <div v-if="filteredGroupOptions.length === 0" class="py-4 text-center text-sm text-gray-400 dark:text-gray-500">
@@ -1230,6 +1238,9 @@ import type { Column } from '@/components/common/types'
 import type { BatchApiKeyUsageStats } from '@/api/usage'
 import { formatDateTime } from '@/utils/format'
 import { maskApiKey } from '@/utils/maskApiKey'
+import { list as listMonitors, type ChannelQuality } from '@/api/channelMonitor'
+import { isChannelMonitorV1Mode } from '@/utils/featureFlags'
+import MonitorQuality from '@/components/user/monitor/MonitorQuality.vue'
 import PlatformIcon from '@/components/common/PlatformIcon.vue'
 import { platformBadgeLightClass } from '@/utils/platformColors'
 import { KEY_GROUP_PROVIDERS, KEY_GROUP_PROVIDER_ICONS, getKeyGroupProvider, type KeyGroupProvider } from '@/utils/keyGroupProviders'
@@ -1433,6 +1444,23 @@ const ccsClientOptions = computed(() => {
 const selectedKey = ref<ApiKey | null>(null)
 const copiedKeyId = ref<number | null>(null)
 const groupSelectorKeyId = ref<number | null>(null)
+const groupQuality = ref<Record<number, ChannelQuality>>({})
+watch([showCreateModal, showEditModal, groupSelectorKeyId], async ([creating, editing, id], _, onCleanup) => {
+  if (!creating && !editing && id === null) return
+  groupQuality.value = {}
+  if (!isChannelMonitorV1Mode()) return
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  try {
+    const { items } = await listMonitors({ signal: controller.signal })
+    if (controller.signal.aborted) return
+    for (const { quality } of items) {
+      if (quality?.group_id) groupQuality.value[quality.group_id] = quality
+    }
+  } catch {
+    if (!controller.signal.aborted) appStore.showError(t('channelStatus.quality.loadKeys'))
+  }
+})
 const publicSettings = ref<PublicSettings | null>(null)
 const dropdownRef = ref<HTMLElement | null>(null)
 const columnDropdownRef = ref<HTMLElement | null>(null)

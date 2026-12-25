@@ -122,6 +122,7 @@ RUN apk add --no-cache \
     lz4-libs \
     krb5-libs \
     libldap \
+    rsvg-convert \
     libedit \
     && rm -rf /var/cache/apk/*
 
