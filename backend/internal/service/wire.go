@@ -1075,6 +1075,9 @@ func ProvideChannelMonitorRunner(
 	svc *ChannelMonitorService,
 	settingService *SettingService,
 	quotaFetcher *ChannelMonitorQuotaFetcher,
+	qualityCache ChannelQualityCache,
+	keys ChannelQualityBindings,
+	settings SettingRepository,
 ) *ChannelMonitorRunner {
 	r := NewChannelMonitorRunner(svc, settingService)
 	if svc != nil {
@@ -1083,6 +1086,10 @@ func ProvideChannelMonitorRunner(
 		svc.SetRuntimeReader(settingService)
 		svc.SetScheduler(r)
 		svc.SetQuotaFetcher(quotaFetcher)
+		svc.quality = newChannelQualityProbe(qualityCache, keys, settings)
+		if svc.quality != nil {
+			r.qualityLoop = svc.runQualityLoop
+		}
 	}
 	r.Start()
 	return r

@@ -58,6 +58,8 @@ const messages: Record<string, string> = {
   'keys.usage': 'Usage',
 }
 
+vi.mock('@/api/channelMonitor', () => ({ list: vi.fn().mockResolvedValue({ items: [] }) }))
+
 vi.mock('@/api', () => ({
   keysAPI: {
     list: listKeys,

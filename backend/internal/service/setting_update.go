@@ -417,6 +417,14 @@ func (s *SettingService) buildSystemSettingsUpdates(ctx context.Context, setting
 		updates[SettingKeyChannelMonitorDefaultIntervalSeconds] = strconv.Itoa(v)
 	}
 	updates[SettingKeyChannelMonitorHideThroughput] = strconv.FormatBool(settings.ChannelMonitorHideThroughput)
+	if err := settings.ChannelQuality.Validate(); err != nil {
+		return nil, err
+	}
+	qualityJSON, err := json.Marshal(settings.ChannelQuality)
+	if err != nil {
+		return nil, err
+	}
+	updates[SettingKeyChannelQuality] = string(qualityJSON)
 	updates[SettingKeyChannelMonitorShowQuota] = strconv.FormatBool(settings.ChannelMonitorShowQuota)
 	updates[SettingKeyChannelMonitorHideUserRanking] = strconv.FormatBool(settings.ChannelMonitorHideUserRanking)
 

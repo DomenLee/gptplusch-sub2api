@@ -48,6 +48,7 @@ type monitorRunnerSvc interface {
 type ChannelMonitorRunner struct {
 	svc            monitorRunnerSvc
 	settingService *SettingService
+	qualityLoop    func(context.Context)
 
 	pool         pond.Pool
 	parentCtx    context.Context
@@ -124,6 +125,9 @@ func (r *ChannelMonitorRunner) Start() {
 		return
 	}
 	r.started = true
+	if r.qualityLoop != nil {
+		r.wg.Go(func() { r.qualityLoop(r.parentCtx) })
+	}
 	r.mu.Unlock()
 
 	ctx, cancel := context.WithTimeout(context.Background(), monitorStartupLoadTimeout)

@@ -75,10 +75,13 @@ func (s *ChannelMonitorService) ListUserView(ctx context.Context) ([]*UserMonito
 	latestMap := s.batchLatest(ctx, ids)
 	timelineMap := s.batchTimeline(ctx, ids, primaryByID)
 
+	quality := s.quality.latestBatch(ctx, monitors)
 	views := make([]*UserMonitorView, 0, len(monitors))
 	for _, m := range monitors {
 		primaryLatest := pickLatest(latestMap[m.ID], m.PrimaryModel)
-		views = append(views, buildUserViewFromSummary(m, summaries[m.ID], primaryLatest, timelineMap[m.ID]))
+		view := buildUserViewFromSummary(m, summaries[m.ID], primaryLatest, timelineMap[m.ID])
+		view.Quality = quality[m.ID]
+		views = append(views, view)
 	}
 	return views, nil
 }

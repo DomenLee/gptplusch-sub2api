@@ -12,6 +12,7 @@
       {{ t('channelStatus.detailLoadError') }}
     </div>
     <div v-else class="overflow-x-auto">
+      <QualityHistory v-if="detail.quality" :detail="detail.quality" :id="detail.id" :name="detail.name" />
       <table class="w-full text-left text-sm">
         <thead class="border-b border-gray-200 dark:border-dark-700">
           <tr class="text-xs uppercase tracking-wider text-gray-500 dark:text-gray-400">
@@ -68,6 +69,7 @@ import {
   status as fetchChannelMonitorDetail,
   type UserMonitorDetail,
 } from '@/api/channelMonitor'
+import QualityHistory from './monitor/QualityHistory.vue'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import { useChannelMonitorFormat } from '@/composables/useChannelMonitorFormat'
 
@@ -94,7 +96,7 @@ async function load(id: number) {
   detail.value = null
   loading.value = true
   try {
-    const result = await fetchChannelMonitorDetail(id)
+    const result = await fetchChannelMonitorDetail(id, 0)
     if (version === requestVersion) detail.value = result
   } catch (err: unknown) {
     if (version !== requestVersion) return

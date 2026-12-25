@@ -425,6 +425,11 @@ export function deriveWeChatConnectStoredMode(
 /**
  * System settings interface
  */
+export interface ChannelQualitySettings {
+  group_ids: number[] | null;
+  judge_monitor_id: number;
+}
+
 export interface SystemSettings {
   // Registration settings
   registration_enabled: boolean;
@@ -760,6 +765,7 @@ export interface SystemSettings {
   channel_monitor_default_interval_seconds: number;
   channel_monitor_hide_throughput?: boolean;
   channel_monitor_show_quota?: boolean;
+  channel_monitor_quality?: ChannelQualitySettings;
   channel_monitor_hide_user_ranking?: boolean;
 
   // Available Channels feature switch
@@ -1072,6 +1078,7 @@ export interface UpdateSettingsRequest {
   channel_monitor_default_interval_seconds?: number;
   channel_monitor_hide_throughput?: boolean;
   channel_monitor_show_quota?: boolean;
+  channel_monitor_quality?: ChannelQualitySettings;
   channel_monitor_hide_user_ranking?: boolean;
 
   // Available Channels feature switch
