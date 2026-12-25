@@ -119,6 +119,32 @@ export type OpsRequestKind = 'success' | 'error'
 export type OpsRequestDetailsKind = OpsRequestKind | 'all'
 export type OpsRequestDetailsSort = 'created_at_desc' | 'duration_desc' | 'ttft_desc'
 
+export type StageQuery =
+  | { view: 'detail'; request_id: string; api_key_id: number }
+  | { view: 'summary'; start_time?: string; end_time?: string; time_range?: string; group_id?: number | null; platform?: string; model?: string; account_id?: number }
+
+export interface StageSample {
+  ms: Record<string, number | undefined>
+  bytes: number
+  forwards: number
+  sends: number
+  connections: number
+  reused: boolean | null
+}
+
+export interface StagePercentile {
+  stage: string
+  count: number
+  p50: number
+  p90: number
+  p99: number
+}
+
+export async function getStageTiming(params: StageQuery, signal: AbortSignal) {
+  const { data } = await apiClient.get<{ sample: StageSample | null } | StagePercentile[]>('/admin/ops/response-stages', { params, signal })
+  return data
+}
+
 export interface OpsRequestDetail {
   kind: OpsRequestKind
   created_at: string
@@ -797,6 +823,8 @@ export interface OpsOpenAIAccountQuotaAutoPauseSettings {
 }
 
 export interface OpsAdvancedSettings {
+  timing_enabled: boolean
+  timing_group_ids: string
   data_retention: OpsDataRetentionSettings
   aggregation: OpsAggregationSettings
   openai_account_quota_auto_pause: OpsOpenAIAccountQuotaAutoPauseSettings

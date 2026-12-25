@@ -97,6 +97,8 @@ type OpsAlertRuntimeSettings struct {
 
 // OpsAdvancedSettings stores advanced ops configuration (data retention, aggregation).
 type OpsAdvancedSettings struct {
+	TimingEnabled               bool                                   `json:"timing_enabled"`
+	TimingGroupIDs              string                                 `json:"timing_group_ids"`
 	DataRetention               OpsDataRetentionSettings               `json:"data_retention"`
 	Aggregation                 OpsAggregationSettings                 `json:"aggregation"`
 	OpenAIAccountQuotaAutoPause OpsOpenAIAccountQuotaAutoPauseSettings `json:"openai_account_quota_auto_pause"`

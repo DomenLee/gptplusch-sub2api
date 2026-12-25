@@ -127,6 +127,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 	var firstTokenMs *int
 	ttftMode := s.openAITTFTMode(ctx)
 	var firstEventMs *int
+	timing := stageTiming(c)
 	firstOutputProgressObserved := false
 	bufferedWriter := bufio.NewWriterSize(w, 4*1024)
 	var firstOutputStage *openAIFirstOutputStage
@@ -161,6 +162,7 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 			}
 		}
 		flusher.Flush()
+		timing.flushed()
 		return nil
 	}
 
@@ -749,6 +751,9 @@ func (s *OpenAIGatewayService) handleStreamingResponseWithReasoning(ctx context.
 			// Replace model in response if needed.
 			if needModelReplace {
 				line = s.replaceModelInSSELine(line, mappedModel, originalModel)
+			}
+			if timing != nil && !suppressCurrentEvent && !failureDelivered {
+				timing.observe(data, eventType)
 			}
 			if ttftMode == OpenAITTFTModeFirstEvent && firstEventMs == nil && openAIStreamDataStartsFirstEvent(data, eventType) {
 				ms := int(time.Since(startTime).Milliseconds())

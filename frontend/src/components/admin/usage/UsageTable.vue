@@ -266,7 +266,15 @@
             ></span>
             <div class="grid grid-cols-[max-content_max-content] items-baseline gap-x-2 gap-y-0.5 text-xs">
               <span class="text-gray-400 dark:text-gray-500">{{ t('usage.latencyFirstToken') }}</span>
-              <span v-if="row.first_token_ms != null" class="font-medium tabular-nums" :class="LATENCY_TEXT_CLASSES[firstTokenSeverity(row.first_token_ms)]">{{ formatDuration(row.first_token_ms) }}</span>
+              <button
+                v-if="showStageTiming && row.first_token_ms != null && row.request_id && row.api_key_id"
+                type="button"
+                class="font-medium tabular-nums underline"
+                :class="LATENCY_TEXT_CLASSES[firstTokenSeverity(row.first_token_ms)]"
+                :title="t('admin.ops.stages.title')"
+                @click.stop="stageQuery = { view: 'detail', request_id: row.request_id, api_key_id: row.api_key_id }"
+              >{{ formatDuration(row.first_token_ms) }}</button>
+              <span v-else-if="row.first_token_ms != null" class="font-medium tabular-nums" :class="LATENCY_TEXT_CLASSES[firstTokenSeverity(row.first_token_ms)]">{{ formatDuration(row.first_token_ms) }}</span>
               <span v-else class="text-gray-400 dark:text-gray-500">-</span>
               <span class="text-gray-400 dark:text-gray-500">{{ t('usage.latencyDuration') }}</span>
               <span class="font-medium tabular-nums" :class="LATENCY_TEXT_CLASSES[durationSeverity(row.duration_ms ?? 0)]">{{ formatDuration(row.duration_ms) }}</span>
@@ -565,6 +573,7 @@
       </div>
     </div>
   </Teleport>
+  <StageTimingDialog v-if="stageQuery" :query="stageQuery" @close="stageQuery = null" />
 </template>
 
 <script setup lang="ts">
@@ -616,6 +625,8 @@ function accountBilled(row: { total_cost?: number | null; account_stats_cost?: n
 }
 
 
+import StageTimingDialog from '@/views/admin/ops/components/StageTimingDialog.vue'
+import type { StageQuery } from '@/api/admin/ops'
 import DataTable from '@/components/common/DataTable.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import IpGeoCell from '@/components/common/IpGeoCell.vue'
@@ -631,6 +642,7 @@ interface Props {
   serverSideSort?: boolean
   defaultSortKey?: string
   defaultSortOrder?: 'asc' | 'desc'
+  showStageTiming?: boolean
   showAccountBilling?: boolean
   showUpstreamEndpoint?: boolean
   /** 嵌入统一卡片内使用：去掉自身卡片外观 */
@@ -642,6 +654,7 @@ const props = withDefaults(defineProps<Props>(), {
   serverSideSort: false,
   defaultSortKey: '',
   defaultSortOrder: 'asc',
+  showStageTiming: false,
   showAccountBilling: true,
   showUpstreamEndpoint: true,
   flat: false
@@ -678,6 +691,7 @@ const emit = defineEmits<{
   ipGeoBatchFailed: []
 }>()
 const { t } = useI18n()
+const stageQuery = ref<StageQuery | null>(null)
 const appStore = useAppStore()
 const copiedRequestId = ref<string | null>(null)
 const showAccountBilling = props.showAccountBilling

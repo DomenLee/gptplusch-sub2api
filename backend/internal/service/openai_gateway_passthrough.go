@@ -383,7 +383,7 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 		}
 
 		upstreamStart := time.Now()
-		resp, err = s.doOpenAIUpstream(upstreamReq, proxyURL, account)
+		resp, err = s.doOpenAIUpstream(stageTiming(c).trace(upstreamReq), proxyURL, account)
 		SetOpsLatencyMs(c, OpsUpstreamLatencyMsKey, time.Since(upstreamStart).Milliseconds())
 		if err != nil {
 			// Transport-level failure (proxy/DNS/TCP/TLS — no HTTP response). Convert to
@@ -2301,6 +2301,7 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 	responseID := ""
 	ttftMode := s.openAITTFTMode(ctx)
 	var firstEventMs *int
+	timing := stageTiming(c)
 	clientDisconnected := false
 	sawDone := false
 	sawTerminalEvent := false
@@ -2371,6 +2372,7 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 			return
 		}
 		flusher.Flush()
+		timing.flushed()
 		flushPending = false
 	}
 	defer flushPendingOutput()
@@ -2601,6 +2603,9 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 				dataBytes = sanitizedData
 				trimmedData = strings.TrimSpace(string(sanitizedData))
 				line = "data: " + string(sanitizedData)
+			}
+			if timing != nil && !suppressCurrentEvent && !failureDelivered {
+				timing.observe(trimmedData, eventType)
 			}
 			if ttftMode == OpenAITTFTModeFirstEvent && firstEventMs == nil && openAIStreamDataStartsFirstEvent(trimmedData, eventType) {
 				ms := int(time.Since(startTime).Milliseconds())

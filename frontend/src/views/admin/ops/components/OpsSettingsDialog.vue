@@ -164,6 +164,10 @@ const validation = computed(() => {
 
   // 验证高级设置
   if (advancedSettings.value) {
+    const ids = advancedSettings.value.timing_group_ids?.trim()
+    if (ids && ids.split(',').some(id => !/^[1-9]\d*$/.test(id.trim()) || !Number.isSafeInteger(Number(id)))) {
+      errors.push(t('admin.ops.stages.invalid'))
+    }
     const { error_log_retention_days, minute_metrics_retention_days, hourly_metrics_retention_days } = advancedSettings.value.data_retention
     if (error_log_retention_days < 0 || error_log_retention_days > 365) {
       errors.push(t('admin.ops.settings.validation.retentionDaysRange'))
@@ -440,6 +444,15 @@ async function saveAllSettings() {
           {{ t('admin.ops.settings.advancedSettings') }}
         </summary>
         <div class="space-y-4 px-4 pb-4">
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <label class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('admin.ops.stages.title') }}</label>
+              <Toggle v-model="advancedSettings.timing_enabled" />
+            </div>
+            <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.ops.stages.hint') }}</p>
+            <label class="input-label" for="timing-groups">{{ t('admin.ops.stages.groups') }}</label>
+            <input id="timing-groups" v-model.trim="advancedSettings.timing_group_ids" class="input" maxlength="1024" placeholder="5,13" />
+          </div>
           <!-- 数据保留策略 -->
           <div class="space-y-3">
             <h5 class="text-xs font-semibold text-gray-700 dark:text-gray-300">{{ t('admin.ops.settings.dataRetention') }}</h5>

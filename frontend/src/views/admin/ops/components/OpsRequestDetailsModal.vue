@@ -2,6 +2,8 @@
 import { computed, ref, watch } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
+import StageTimingDialog from './StageTimingDialog.vue'
+import type { StageQuery } from '@/api/admin/ops'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import { useClipboard } from '@/composables/useClipboard'
@@ -49,6 +51,10 @@ const accountNameById = ref<Map<number, string>>(new Map())
 
 const close = () => emit('update:modelValue', false)
 
+const stageQuery = ref<StageQuery | null>(null)
+function showStages(row: OpsRequestDetail) {
+  if (row.request_id && row.api_key_id) stageQuery.value = { view: 'detail', request_id: row.request_id, api_key_id: row.api_key_id }
+}
 const showTTFT = computed(() => props.preset.sort === 'ttft_desc')
 const latencyLabel = computed(() => t(showTTFT.value ? 'admin.ops.ttftLabel' : 'admin.ops.requestDetails.table.duration'))
 
@@ -109,6 +115,7 @@ const fetchData = async () => {
 watch(
   () => props.modelValue,
   (open) => {
+    if (!open) stageQuery.value = null
     if (open) {
       if (props.resumeState) return
       page.value = 1
@@ -194,6 +201,12 @@ function accountLabel(row: OpsRequestDetail): string {
             {{ t('admin.ops.requestDetails.rangeLabel', { range: rangeLabel }) }}
           </div>
           <button
+            v-if="showTTFT"
+            class="btn btn-secondary btn-sm"
+            type="button"
+            @click="stageQuery = { view: 'summary', ...buildTimeParams(), group_id: groupId, platform }"
+          >{{ t('admin.ops.stages.title') }}</button>
+          <button
             type="button"
             class="btn btn-secondary btn-sm"
             @click="fetchData"
@@ -240,7 +253,8 @@ function accountLabel(row: OpsRequestDetail): string {
                     {{ t('admin.ops.requestDetails.table.account') }}: {{ accountLabel(row) }}
                   </div>
                   <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-600 dark:text-gray-300">
-                    <span>{{ latencyLabel }}: {{ formatLatency(row) }}</span>
+                    <button v-if="showTTFT && row.kind === 'success' && row.request_id && row.api_key_id" type="button" class="text-primary-600 underline" @click="showStages(row)">{{ latencyLabel }}: {{ formatLatency(row) }}</button>
+                    <span v-else>{{ latencyLabel }}: {{ formatLatency(row) }}</span>
                     <span>{{ row.status_code ?? '-' }}</span>
                   </div>
                   <div v-if="row.request_id" class="flex items-center gap-2">
@@ -315,7 +329,8 @@ function accountLabel(row: OpsRequestDetail): string {
                     {{ accountLabel(row) }}
                   </td>
                   <td class="whitespace-nowrap px-4 py-3 text-xs text-gray-600 dark:text-gray-300">
-                    {{ formatLatency(row) }}
+                    <button v-if="showTTFT && row.kind === 'success' && row.request_id && row.api_key_id" type="button" class="text-primary-600 underline" @click="showStages(row)">{{ formatLatency(row) }}</button>
+                    <span v-else>{{ formatLatency(row) }}</span>
                   </td>
                   <td class="whitespace-nowrap px-4 py-3 text-xs text-gray-600 dark:text-gray-300">
                     {{ row.status_code ?? '-' }}
@@ -361,4 +376,5 @@ function accountLabel(row: OpsRequestDetail): string {
       </div>
     </template>
   </BaseDialog>
+  <StageTimingDialog v-if="stageQuery" :query="stageQuery" @close="stageQuery = null" />
 </template>

@@ -191,6 +191,22 @@ describe('admin UsageTable tooltip', () => {
     }
   })
 
+  it('offers the timing dialog only to the explicitly opted-in admin table', async () => {
+    const wrapper = mount(UsageTable, {
+      props: {
+        data: [{ ...baseImageRow, api_key_id: 7, first_token_ms: 80 }],
+        columns: [{ key: 'latency', label: 'Latency' }],
+      },
+      global: { stubs: { DataTable: DataTableStub, EmptyState: true, Icon: true, Teleport: true, StageTimingDialog: true } },
+    })
+    const selector = 'button[title="admin.ops.stages.title"]'
+    expect(wrapper.find(selector).exists()).toBe(false)
+    await wrapper.setProps({ showStageTiming: true })
+    await wrapper.get(selector).trigger('click')
+    expect(wrapper.getComponent({ name: 'StageTimingDialog' }).props('query')).toEqual({ view: 'detail', request_id: baseImageRow.request_id, api_key_id: 7 })
+    wrapper.unmount()
+  })
+
   it('shows output TPS in the latency cell using total duration', () => {
     const row = { ...baseImageRow, image_count: 0, billing_mode: 'token', output_tokens: 1000, duration_ms: 20_000, first_token_ms: 10_000 }
     const wrapper = mount(UsageTable, {
