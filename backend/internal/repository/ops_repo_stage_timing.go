@@ -76,7 +76,7 @@ func (r *opsRepository) StageSummary(ctx context.Context, f service.StageFilter)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	out := []service.StagePercentile{}
 	for rows.Next() {
 		var p service.StagePercentile
