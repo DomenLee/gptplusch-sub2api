@@ -17,10 +17,23 @@ func TestStageTimingUsageAssociationAndTTL(t *testing.T) {
 	client := testEntClient(t)
 	usage := newUsageLogRepositoryWithSQL(client, integrationDB)
 	repo := &opsRepository{db: integrationDB}
+	// The usage writer commits outside a test transaction. Clean up in reverse
+	// order so subsequent scheduler and dashboard tests see no fixture rows.
+	cleanup := func(query string, id int64) {
+		t.Cleanup(func() {
+			_, err := integrationDB.ExecContext(ctx, query, id)
+			require.NoError(t, err)
+		})
+	}
 	id := uuid.NewString()
 	user := mustCreateUser(t, client, &service.User{Email: id + "@example.com"})
+	cleanup("DELETE FROM users WHERE id = $1", user.ID)
 	key := mustCreateApiKey(t, client, &service.APIKey{UserID: user.ID, Key: "test-" + id, Name: "timing"})
+	cleanup("DELETE FROM api_keys WHERE id = $1", key.ID)
 	account := mustCreateAccount(t, client, &service.Account{Name: "timing-" + id})
+	cleanup("DELETE FROM accounts WHERE id = $1", account.ID)
+	cleanup("DELETE FROM usage_logs WHERE api_key_id = $1", key.ID)
+	cleanup("DELETE FROM ops_response_stages WHERE usage_id IN (SELECT id FROM usage_logs WHERE api_key_id = $1)", key.ID)
 	now := time.Now()
 	var records []service.StageRecord
 	for i, ms := range []int64{10, 30, 80} {
