@@ -61,7 +61,7 @@ func defaultQualityGroup(groupName string) bool {
 		}
 		return unicode.ToLower(r)
 	}, groupName)
-	return name == "pro3x不降智"
+	return name == "pro3x不降智" || name == "不降智ultrafastpro3x"
 }
 
 func (q *channelQualityProbe) config(ctx context.Context) (ChannelQualitySettings, error) {

@@ -236,6 +236,43 @@ func TestChannelQualityAdapters(t *testing.T) {
 	}
 }
 
+type qualitySiteSettings struct {
+	qualitySettings
+	api, site string
+}
+
+func (s qualitySiteSettings) GetValue(_ context.Context, key string) (string, error) {
+	if key == SettingKeyAPIBaseURL {
+		return s.api, nil
+	}
+	if key == SettingKeyFrontendURL {
+		return s.site, nil
+	}
+	return "", ErrSettingNotFound
+}
+
+func TestChannelQualityDefaultSite(t *testing.T) {
+	svc, store, _ := qualityFixture(t)
+	require.True(t, defaultQualityGroup("不降智 Ultrafast Pro 3x"))
+	require.False(t, defaultQualityGroup("不降智 Ultrafast Pro 3x 备用"))
+	m := store.monitor
+	m.APIKey = "sample"
+	for _, tc := range []struct {
+		api, site string
+		want      int
+	}{
+		{"", "https://gateway.example/", 1},
+		{"https://other.example", "https://gateway.example", 0},
+		{"", "http://gateway.example", 0},
+		{"", "", 0},
+	} {
+		svc.quality.settings = qualitySiteSettings{api: tc.api, site: tc.site}
+		bindings, err := svc.QualityBindings(context.Background(), []*ChannelMonitor{&m})
+		require.NoError(t, err)
+		require.Len(t, bindings, tc.want)
+	}
+}
+
 func TestChannelQualityGroups(t *testing.T) {
 	svc, store, keys := qualityFixture(t)
 	t.Setenv("SUB2API_PRO3X_MONITOR_ID", "")

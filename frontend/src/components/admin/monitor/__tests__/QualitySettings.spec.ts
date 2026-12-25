@@ -23,6 +23,17 @@ function panel(ids: number[] | null = null, options = groups) {
 }
 
 describe('quality group selection', () => {
+  it('matches the full default group name but not a similarly named backup', async () => {
+    list.mockResolvedValue({ items: [], total: 0 })
+    const view = panel(null, [
+      { ...groups[0], name: '不降智 Ultrafast Pro 3x' },
+      { ...groups[1], name: '不降智 Ultrafast Pro 3x 备用' },
+    ])
+    await flushPromises()
+    expect(view.findAll('input').map(x => x.element.checked)).toEqual([true, false])
+    view.unmount()
+  })
+
   it('defaults to Pro3x, supports multiple selections, keeps empty after reload and restores defaults', async () => {
     list.mockResolvedValueOnce({ items: [{ id: 2, quality_group_id: 9, primary_model: 'test' }], total: 2 })
       .mockResolvedValueOnce({ items: [{ id: 3, quality_group_id: 17, primary_model: 'judge' }], total: 2 })

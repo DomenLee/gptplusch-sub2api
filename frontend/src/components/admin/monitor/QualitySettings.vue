@@ -56,7 +56,7 @@ const monitors = ref<ChannelMonitor[]>([])
 const failed = ref(false)
 const loaded = ref(false)
 const selected = computed(() => model.value.group_ids ?? (props.groups || [])
-  .filter(g => g.name.toLowerCase().replace(/[\s_·/()（）【】[\]-]/g, '') === 'pro3x不降智')
+  .filter(g => ['pro3x不降智', '不降智ultrafastpro3x'].includes(g.name.toLowerCase().replace(/[\s_·/()（）【】[\]-]/g, '')))
   .map(g => g.id))
 function groupLabel(id: number) {
   return `${props.groups?.find(g => g.id === id)?.name ?? ''} #${id}`

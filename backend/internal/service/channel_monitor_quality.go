@@ -151,6 +151,10 @@ func (s *ChannelMonitorService) QualityBindings(ctx context.Context, monitors []
 		return out, nil
 	}
 	base, err := q.settings.GetValue(ctx, SettingKeyAPIBaseURL)
+	// API 地址留空时，客户端使用本站域名。只信任管理员保存的前端地址，不从请求头推断。
+	if errors.Is(err, ErrSettingNotFound) || (err == nil && strings.TrimSpace(base) == "") {
+		base, err = q.settings.GetValue(ctx, SettingKeyFrontendURL)
+	}
 	if errors.Is(err, ErrSettingNotFound) {
 		return out, nil
 	}
