@@ -146,3 +146,21 @@ describe('proxy list filter pagination', () => {
     }
   })
 })
+
+describe('backup proxy options', () => {
+  it('keeps the main list available and retries only the failed options request', async () => {
+    listProxies.mockResolvedValueOnce({ items: [{ id: 1, name: 'proxy-a' }], total: 1, pages: 1 })
+    getAllWithCount.mockRejectedValueOnce(new Error('unavailable'))
+    wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.get('[data-test="rows"]').text()).toBe('proxy-a')
+    expect(wrapper.get('[role="alert"]').text()).toContain('admin.proxies.backupOptionsFailed')
+    await wrapper.get('[role="alert"] button').trigger('click')
+    await flushPromises()
+
+    expect(getAllWithCount).toHaveBeenCalledTimes(2)
+    expect(listProxies).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+})

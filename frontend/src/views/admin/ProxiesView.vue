@@ -2,6 +2,21 @@
   <AppLayout>
     <TablePageLayout>
       <template #filters>
+        <div
+          v-if="backupOptionsFailed"
+          role="alert"
+          class="mb-3 flex items-center gap-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-900/30 dark:text-amber-200"
+        >
+          <span>{{ t('admin.proxies.backupOptionsFailed') }}</span>
+          <button
+            type="button"
+            class="btn btn-secondary"
+            :disabled="backupOptionsLoading"
+            @click="loadBackupProxyOptions"
+          >
+            {{ t(backupOptionsLoading ? 'common.loading' : 'common.refresh') }}
+          </button>
+        </div>
         <div class="flex flex-wrap items-center gap-3">
           <!-- Left: Search + Filters -->
           <div class="relative w-full sm:w-64">
@@ -1159,8 +1174,19 @@ const editForm = reactive({
 })
 
 const allProxiesForBackup = ref<Proxy[]>([])
+const backupOptionsFailed = ref(false)
+const backupOptionsLoading = ref(false)
 const loadBackupProxyOptions = async () => {
-  allProxiesForBackup.value = await adminAPI.proxies.getAllWithCount()
+  if (backupOptionsLoading.value) return
+  backupOptionsLoading.value = true
+  try {
+    allProxiesForBackup.value = await adminAPI.proxies.getAllWithCount()
+    backupOptionsFailed.value = false
+  } catch {
+    backupOptionsFailed.value = true
+  } finally {
+    backupOptionsLoading.value = false
+  }
 }
 const backupProxyOptions = (excludeId?: number) =>
   allProxiesForBackup.value
