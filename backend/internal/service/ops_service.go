@@ -43,6 +43,7 @@ type OpsRuntimeSettingsRefreshHealth struct {
 
 // OpsService provides ingestion and query APIs for the Ops monitoring module.
 type OpsService struct {
+	stages      stageQueue
 	opsRepo     OpsRepository
 	settingRepo SettingRepository
 	cfg         *config.Config
@@ -124,6 +125,7 @@ func NewOpsService(
 	systemLogSink *OpsSystemLogSink,
 ) *OpsService {
 	svc := &OpsService{
+		stages:      stageQueue{rows: make(chan StageRecord, 1024)},
 		opsRepo:     opsRepo,
 		settingRepo: settingRepo,
 		cfg:         cfg,
@@ -273,6 +275,11 @@ func (s *OpsService) startRuntimeSettingsRefresh(ctx context.Context, interval t
 	go func() {
 		defer close(done)
 		defer s.runtimeRefreshRunning.Store(false)
+		if repo, ok := s.opsRepo.(stageRepository); ok && s.stages.rows != nil {
+			var worker sync.WaitGroup
+			worker.Go(func() { s.stages.run(refreshCtx, repo) })
+			defer worker.Wait()
+		}
 		for {
 			delay := jitterDuration(interval, jitterPercent)
 			timer := time.NewTimer(delay)

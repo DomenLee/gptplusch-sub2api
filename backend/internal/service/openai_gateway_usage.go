@@ -21,6 +21,7 @@ import (
 
 // OpenAIRecordUsageInput input for recording usage
 type OpenAIRecordUsageInput struct {
+	StageObservation   *StageObservation
 	Result             *OpenAIForwardResult
 	APIKey             *APIKey
 	User               *User
@@ -580,6 +581,9 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	usageLog.DurationMs = &durationMs
 	usageLog.FirstTokenMs = result.FirstTokenMs
 	usageLog.CreatedAt = time.Now()
+	if input.StageObservation != nil && result.Stream && !result.OpenAIWSMode {
+		defer input.StageObservation.enqueue(usageLog.RequestID, usageLog.APIKeyID, usageLog.CreatedAt)
+	}
 	// 设置渠道信息
 	usageLog.ChannelID = optionalInt64Ptr(input.ChannelID)
 	usageLog.ModelMappingChain = optionalTrimmedStringPtr(input.ModelMappingChain)
