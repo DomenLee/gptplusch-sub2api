@@ -17,7 +17,7 @@
     </div>
     <template v-if="!compact">
       <div v-if="fresh && (quality.scores || quality.failures)" class="mt-2 grid grid-cols-2 gap-x-4 gap-y-2">
-        <div v-for="key in qualityTasks" :key="key" class="flex flex-wrap justify-between gap-1">
+        <div v-for="key in qualityScoredTasks" :key="key" class="flex flex-wrap justify-between gap-1">
           <span>{{ t(`channelStatus.quality.${key}`) }}</span>
           <span v-if="quality.failures?.[key]" class="text-amber-700 dark:text-amber-400">
             {{ t(`channelStatus.quality.${quality.failures[key]}`) }}
@@ -27,6 +27,12 @@
           </strong>
         </div>
       </div>
+      <p v-if="fresh && (quality.scores || quality.failures)" class="mt-2">
+        {{ t('channelStatus.quality.drawingOnly') }}
+        <span v-if="quality.failures?.pelican" class="text-amber-700 dark:text-amber-400">
+          · {{ t(`channelStatus.quality.${quality.failures.pelican}`) }}
+        </span>
+      </p>
       <div v-if="fresh && quality.score != null" class="mt-2 h-1 overflow-hidden rounded bg-gray-200 dark:bg-dark-700">
         <div class="h-full rounded" :class="status === 'passed' ? 'bg-emerald-500' : 'bg-amber-500'" :style="{ width: `${quality.score}%` }"></div>
       </div>
@@ -43,7 +49,7 @@
 import { computed } from 'vue'
 import { useNow } from '@vueuse/core'
 import { useI18n } from 'vue-i18n'
-import { qualityTasks, type ChannelQuality } from '@/api/channelMonitor'
+import { qualityScoredTasks, type ChannelQuality } from '@/api/channelMonitor'
 import { formatDateTimeToMinute } from '@/utils/format'
 
 const props = defineProps<{ quality: ChannelQuality; compact?: boolean }>()

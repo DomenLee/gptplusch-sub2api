@@ -45,10 +45,10 @@ describe('quality group selection', () => {
     await boxes[1].setValue(true)
     expect(view.props('modelValue').group_ids).toEqual([9, 17])
     expect(view.find('[role="alert"]').exists()).toBe(false)
-    await view.get('select').setValue('3')
-    expect(view.get('[role="alert"]').text()).toContain('普通组 #17')
+    expect(view.find('select').exists()).toBe(false)
+    expect(view.text()).toContain('鹈鹕仅展示结果，不参与评分')
     await view.findAll('button')[1].trigger('click')
-    expect(view.props('modelValue')).toEqual({ group_ids: [], judge_monitor_id: 3 })
+    expect(view.props('modelValue')).toEqual({ group_ids: [], judge_monitor_id: 0 })
     view.unmount()
     const saved = panel([])
     await flushPromises()
@@ -59,6 +59,16 @@ describe('quality group selection', () => {
     await saved.findAll('input')[0].setValue(false)
     expect(saved.props('modelValue').group_ids).toEqual([])
     saved.unmount()
+  })
+
+  it('preserves the legacy evaluator ID when changing groups so existing images remain accessible', async () => {
+    list.mockResolvedValue({ items: [], total: 0 })
+    const view = panel([])
+    await view.setProps({ modelValue: { group_ids: [], judge_monitor_id: 7 } })
+    await view.get('input').setValue(true)
+    expect(view.props('modelValue')).toEqual({ group_ids: [9], judge_monitor_id: 7 })
+    expect(view.find('select').exists()).toBe(false)
+    view.unmount()
   })
 
   it('does not enable an unrelated group or infer a binding from the card name', async () => {

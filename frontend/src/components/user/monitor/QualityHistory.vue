@@ -1,19 +1,29 @@
 <template>
   <section class="mb-5 space-y-3 text-sm">
     <h3 class="font-semibold">{{ t('channelStatus.quality.history') }}</h3>
-    <p v-if="current.failed || failed" role="alert" class="rounded-lg bg-amber-50 p-2 text-amber-800">
+    <p v-if="detail.failed" role="alert" class="rounded-lg bg-amber-50 p-2 text-amber-800">
       {{ t('channelStatus.quality.loadImage', { name }) }}
     </p>
-    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-      <figure v-for="item in images" :key="item.key" class="rounded-xl border border-gray-200 p-2 dark:border-dark-700">
+    <h4 class="text-xs font-medium">{{ t('channelStatus.quality.recent') }}</h4>
+    <div v-if="recent.length" class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <figure v-for="item in recent" :key="item.at" class="rounded-xl border border-gray-200 p-2 dark:border-dark-700">
         <figcaption class="mb-2 text-xs">
-          {{ t(`channelStatus.quality.${item.key}`) }}
-          <span v-if="item.at"> · {{ formatDateTimeToMinute(new Date(item.at * 1000).toISOString()) }}</span>
+          {{ formatStamp(item.at) }}
         </figcaption>
-        <img v-if="item.data" :src="`data:image/png;base64,${item.data}`" class="max-h-64 w-full rounded-lg object-contain" :alt="t(`channelStatus.quality.${item.key}`)" />
-        <p v-else class="py-6 text-center text-xs text-gray-500">{{ t(`channelStatus.quality.${item.key}Empty`) }}</p>
+        <img v-if="item.image" :src="`data:image/png;base64,${item.image}`" class="max-h-64 w-full rounded-lg object-contain" :alt="`${t('channelStatus.quality.sample')} · ${formatStamp(item.at)}`" />
+        <p v-else class="py-6 text-center text-xs" :class="item.failure ? 'text-amber-700 dark:text-amber-400' : 'text-gray-500'" :role="item.failure ? 'alert' : undefined">
+          {{ item.failure ? t(`channelStatus.quality.${item.failure}`) : t('channelStatus.quality.sampleEmpty') }}
+        </p>
       </figure>
     </div>
+    <p v-else class="text-xs text-gray-500">{{ t('channelStatus.quality.sampleEmpty') }}</p>
+    <p v-if="failedAt !== null" role="alert" class="rounded-lg bg-amber-50 p-2 text-amber-800">
+      {{ t('channelStatus.quality.loadSample', { name, time: formatStamp(failedAt) }) }}
+    </p>
+    <figure v-if="selected?.image" class="rounded-xl border border-gray-200 p-2 dark:border-dark-700">
+      <figcaption class="mb-2 text-xs">{{ t('channelStatus.quality.sample') }} · {{ formatStamp(selected.at) }}</figcaption>
+      <img :src="`data:image/png;base64,${selected.image}`" class="max-h-80 w-full rounded-lg object-contain" :alt="`${t('channelStatus.quality.sample')} · ${formatStamp(selected.at)}`" />
+    </figure>
     <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">{{ t('channelStatus.quality.method') }}</p>
     <div class="max-h-64 overflow-auto rounded-lg border border-gray-100 dark:border-dark-700">
       <table class="w-full whitespace-nowrap text-left text-xs tabular-nums">
@@ -25,7 +35,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="row in detail.history" :key="row.checked_at" :class="{ 'bg-primary-50 dark:bg-primary-900/20': stamp(row) === current.sample_at }">
+          <tr v-for="row in detail.history" :key="row.checked_at" :class="{ 'bg-primary-50 dark:bg-primary-900/20': stamp(row) === selected?.at }">
             <td class="p-2">
               <button v-if="row.has_image" type="button" class="text-primary-600 underline dark:text-primary-400" :disabled="loading" @click="select(row)">
                 {{ formatDateTimeToMinute(row.checked_at!) }}
@@ -33,7 +43,12 @@
               <span v-else-if="row.checked_at">{{ formatDateTimeToMinute(row.checked_at) }}</span>
             </td>
             <td v-for="key in qualityTasks" :key="key" class="p-2" :class="{ 'text-amber-700 dark:text-amber-400': row.streak?.[key] || row.failures?.[key] }">
-              {{ row.failures?.[key] ? t(`channelStatus.quality.${row.failures[key]}`) : (row.scores?.[key] ?? '—') }}
+              <template v-if="key === 'pelican'">
+                {{ row.has_image ? t('channelStatus.quality.imageReady') : row.failures?.pelican ? t(`channelStatus.quality.${row.failures.pelican}`) : '—' }}
+              </template>
+              <template v-else>
+                {{ row.failures?.[key] ? t(`channelStatus.quality.${row.failures[key]}`) : (row.scores?.[key] ?? '—') }}
+              </template>
             </td>
             <td class="p-2">{{ t(`channelStatus.quality.${row.status}`) }}</td>
           </tr>
@@ -44,34 +59,55 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { qualityTasks, status, type ChannelQuality, type QualityDetail } from '@/api/channelMonitor'
+import { qualityTasks, status, type ChannelQuality, type QualityDetail, type QualityImage } from '@/api/channelMonitor'
 import { formatDateTimeToMinute } from '@/utils/format'
 
 const props = defineProps<{ detail: QualityDetail; id: number; name: string }>()
 const { t } = useI18n()
-const current = ref(props.detail)
-const failed = ref(false)
+const selected = ref<QualityImage>()
+const failedAt = ref<number | null>(null)
 const loading = ref(false)
-const images = computed(() => [
-  { key: 'sample', data: current.value.image, at: current.value.sample_at },
-  { key: 'reference', data: current.value.reference, at: current.value.reference_at },
-])
+const recent = computed(() => [...(props.detail.recent ?? [])].sort((a, b) => b.at - a.at).slice(0, 3))
+let controller: AbortController | undefined
+function reset() {
+  controller?.abort()
+  selected.value = undefined
+  failedAt.value = null
+  loading.value = false
+}
+watch(() => [props.id, props.detail], reset)
+onBeforeUnmount(() => controller?.abort())
+function formatStamp(at: number) {
+  return formatDateTimeToMinute(new Date(at * 1000).toISOString())
+}
 function stamp(row: ChannelQuality) {
   return Math.floor(Date.parse(row.checked_at || '') / 1000)
 }
 async function select(row: ChannelQuality) {
-  loading.value = true
-  failed.value = false
-  try {
-    const { quality } = await status(props.id, stamp(row))
-    if (!quality?.image || quality.sample_at !== stamp(row)) failed.value = true
-    else current.value = quality
-  } catch {
-    failed.value = true
-  } finally {
+  controller?.abort()
+  const at = stamp(row)
+  failedAt.value = null
+  selected.value = undefined
+  const local = recent.value.find(image => image.at === at && image.image)
+  if (local) {
+    selected.value = local
     loading.value = false
+    return
+  }
+  controller = new AbortController()
+  const { signal } = controller
+  loading.value = true
+  try {
+    const { quality } = await status(props.id, at, { signal })
+    if (signal.aborted) return
+    if (!quality?.image || quality.sample_at !== at) failedAt.value = at
+    else selected.value = { at, image: quality.image }
+  } catch {
+    if (!signal.aborted) failedAt.value = at
+  } finally {
+    if (!signal.aborted) loading.value = false
   }
 }
 </script>

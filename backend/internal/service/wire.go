@@ -274,6 +274,7 @@ func ProvideAccountTestService(
 	openAIGatewayService *OpenAIGatewayService,
 	settingService *SettingService,
 	pluginManager *PluginManager,
+	qualityCache ChannelQualityCache,
 ) *AccountTestService {
 	service := NewAccountTestService(
 		accountRepo,
@@ -289,6 +290,7 @@ func ProvideAccountTestService(
 	service.SetOpenAIGatewayService(openAIGatewayService)
 	service.SetSettingService(settingService)
 	service.SetPluginManager(pluginManager)
+	service.qualityCache = qualityCache
 	return service
 }
 

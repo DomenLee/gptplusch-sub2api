@@ -1340,6 +1340,54 @@ func (h *AccountHandler) Test(c *gin.Context) {
 	}
 }
 
+// AccountQualityRequest starts the account-scoped model quality suite.
+type AccountQualityRequest struct {
+	ModelID string `json:"model_id" binding:"max=256"`
+}
+
+// Quality runs the shared quality suite against this exact account.
+// POST /api/v1/admin/accounts/:id/quality-test
+func (h *AccountHandler) Quality(c *gin.Context) {
+	accountID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || accountID <= 0 {
+		response.BadRequest(c, "Invalid account ID")
+		return
+	}
+	if h.accountTestService == nil {
+		response.Error(c, http.StatusServiceUnavailable, "Account quality service unavailable")
+		return
+	}
+	var req AccountQualityRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "Invalid quality test request")
+		return
+	}
+	result, err := h.accountTestService.RunAccountQuality(c.Request.Context(), accountID, req.ModelID)
+	if response.ErrorFrom(c, err) {
+		return
+	}
+	response.Success(c, result)
+}
+
+// QualityDetail returns the latest account quality sample and recent drawings.
+// GET /api/v1/admin/accounts/:id/quality
+func (h *AccountHandler) QualityDetail(c *gin.Context) {
+	accountID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || accountID <= 0 {
+		response.BadRequest(c, "Invalid account ID")
+		return
+	}
+	if h.accountTestService == nil {
+		response.Error(c, http.StatusServiceUnavailable, "Account quality service unavailable")
+		return
+	}
+	result, err := h.accountTestService.AccountQualityDetail(c.Request.Context(), accountID, c.Query("model_id"))
+	if response.ErrorFrom(c, err) {
+		return
+	}
+	response.Success(c, result)
+}
+
 // RecoverState handles unified recovery of recoverable account runtime state.
 // POST /api/v1/admin/accounts/:id/recover-state
 func (h *AccountHandler) RecoverState(c *gin.Context) {

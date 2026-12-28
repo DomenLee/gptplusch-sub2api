@@ -4,6 +4,7 @@
  */
 
 import { apiClient } from '../client'
+import type { ChannelQuality, QualityImage } from '../channelMonitor'
 import type { OpenAIReferralRefreshResult, OpenAIReferralSendResult } from '@/types/openaiReferrals'
 import type {
   Account,
@@ -34,6 +35,30 @@ import type {
   OpenCodeGoUsageSettings,
   OpenCodeGoUsageState
 } from '@/types'
+
+export interface AccountQualityResult {
+  account_id: number
+  model: string
+  quality: ChannelQuality
+  recent: QualityImage[]
+}
+
+export async function runAccountQuality(id: number, modelId: string, signal?: AbortSignal): Promise<AccountQualityResult> {
+  const { data } = await apiClient.post<AccountQualityResult>(
+    `/admin/accounts/${id}/quality-test`,
+    { model_id: modelId },
+    { signal, timeout: 250_000 }
+  )
+  return data
+}
+
+export async function getAccountQuality(id: number, modelId: string, signal?: AbortSignal): Promise<AccountQualityResult> {
+  const { data } = await apiClient.get<AccountQualityResult>(`/admin/accounts/${id}/quality`, {
+    params: { model_id: modelId },
+    signal
+  })
+  return data
+}
 
 /**
  * List all accounts with pagination
@@ -1199,6 +1224,8 @@ export const accountsAPI = {
   delete: deleteAccount,
   toggleStatus,
   testAccount,
+  runAccountQuality,
+  getAccountQuality,
   refreshCredentials,
   applyOAuthCredentials,
   getStats,
