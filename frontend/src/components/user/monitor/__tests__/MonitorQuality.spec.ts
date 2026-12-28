@@ -2,6 +2,7 @@ import { flushPromises, mount, shallowMount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createI18n } from 'vue-i18n'
 import type { UserMonitorView } from '@/api/channelMonitor'
+import type { QualityDetail } from '@/api/channelMonitor'
 import zh from '@/i18n/locales/zh/dashboard'
 import MonitorCard from '../MonitorCard.vue'
 import QualityHistory from '../QualityHistory.vue'
@@ -61,34 +62,103 @@ describe('channel quality sample', () => {
   })
 })
 
-describe('four-task quality checks', () => {
-  it('shows drawing degradation even with perfect candy and hides partial aggregate scores', async () => {
+describe('quality scores and unscored drawings', () => {
+  it('shows three scores and a separate drawing result without affecting the aggregate', async () => {
     const checked_at = new Date().toISOString()
     const scores = { candy: 100, logic: 100, code: 100 }
-    const card = mountCard({ status: 'drawing', passed: 3, checked_at, scores: { ...scores, pelican: 35 }, score: 74 })
-    expect(card.text()).toContain('绘图能力异常')
-    expect(card.text()).toContain('74.0/100')
+    const card = mountCard({ status: 'passed', passed: 3, checked_at, scores, score: 100, has_image: true })
+    expect(card.text()).toContain('实测正常')
+    expect(card.text()).toContain('100.0/100')
     expect(card.text()).toContain('糖果推理100')
-    await card.setProps({ item: { ...item, quality: { status: 'incomplete', passed: 3, checked_at, scores, failures: { pelican: 'reviewer' } } } })
-    expect(card.text()).toContain('未评分，请查看图片')
-    expect(card.text()).not.toContain('/100')
+    expect(card.text()).toContain('鹈鹕仅展示结果，不参与评分')
+    await card.setProps({ item: { ...item, quality: { status: 'passed', passed: 3, checked_at, scores, score: 100, failures: { pelican: 'render' } } } })
+    expect(card.text()).toContain('图片渲染失败')
+    expect(card.text()).toContain('实测正常')
+    expect(card.text()).not.toContain('抽检未完成')
     card.unmount()
   })
+})
 
-  it('loads the requested PNG and reports a failed comparison in the dialog', async () => {
-    const fetch = vi.spyOn(api, 'status').mockResolvedValue({ ...item, models: [], quality: { history: [], sample_at: 1800, image: 'older', failed: true } })
-    const view = mount(QualityHistory, {
-      props: { id: 5, name: 'Pro3x', detail: { sample_at: 3600, image: 'new', reference: 'ref', reference_at: 1800, history: [
-        { status: 'passed', passed: 3, checked_at: new Date(1800000).toISOString(), has_image: true },
-      ] } },
-      global: { plugins: [createI18n({ legacy: false, locale: 'zh', messages: { zh } })] },
+function mountHistory(detail: QualityDetail) {
+  return mount(QualityHistory, {
+    props: { id: 5, name: 'Pro3x', detail },
+    global: { plugins: [createI18n({ legacy: false, locale: 'zh', messages: { zh } })] },
+  })
+}
+const recent = [{ at: 7200, image: 'newest' }, { at: 5400, image: 'middle' }, { at: 3600, image: 'third' }]
+const history: QualityDetail['history'] = [
+  { status: 'passed', passed: 3, checked_at: new Date(1800000).toISOString(), has_image: true },
+]
+
+describe('recent pelican results', () => {
+  it.each([0, 1, 2, 3])('shows the available %i results immediately without an image request', (count) => {
+    const fetch = vi.spyOn(api, 'status')
+    const view = mountHistory({ history: [], recent: recent.slice(0, count) })
+    expect(view.findAll('figure')).toHaveLength(count)
+    expect(view.findAll('img').map(x => x.attributes('src'))).toEqual(recent.slice(0, count).map(x => `data:image/png;base64,${x.image}`))
+    expect(view.text()).toContain('最近 3 次鹈鹕结果')
+    expect(view.text()).not.toContain('历史高分')
+    expect(fetch).not.toHaveBeenCalled()
+    view.unmount()
+  })
+
+  it('shows the latest three attempts in descending order, including a failed attempt', () => {
+    const view = mountHistory({
+      recent: [{ at: 1800, image: 'older' }, { at: 3600, image: 'third' }, { at: 7200, image: 'newest' }, { at: 5400, failure: 'render' }],
+      history: [{ ...history![0], scores: { candy: 100, logic: 100, code: 100, pelican: 12 } }],
     })
-    expect(view.findAll('img').map(x => x.attributes('src'))).toEqual(['data:image/png;base64,new', 'data:image/png;base64,ref'])
+    expect(view.findAll('figure')).toHaveLength(3)
+    expect(view.findAll('img').map(x => x.attributes('src'))).toEqual(['data:image/png;base64,newest', 'data:image/png;base64,third'])
+    expect(view.findAll('figure')[1].get('[role="alert"]').text()).toContain('图片渲染失败')
+    expect(view.get('tbody').text()).toContain('已生成 · 不评分')
+    expect(view.get('tbody').text()).not.toContain('12')
+    view.unmount()
+  })
+
+  it('keeps the recent three visible while loading an older historical image', async () => {
+    const fetch = vi.spyOn(api, 'status').mockResolvedValue({ ...item, models: [], quality: { history, recent, sample_at: 1800, image: 'older' } })
+    const view = mountHistory({ recent, history })
     await view.get('button').trigger('click')
     await flushPromises()
-    expect(fetch).toHaveBeenCalledWith(5, 1800)
-    expect(view.get('img').attributes('src')).toBe('data:image/png;base64,older')
+    expect(fetch).toHaveBeenCalledWith(5, 1800, { signal: expect.any(AbortSignal) })
+    expect(view.findAll('img').map(x => x.attributes('src'))).toEqual(['data:image/png;base64,newest', 'data:image/png;base64,middle', 'data:image/png;base64,third', 'data:image/png;base64,older'])
+    view.unmount()
+  })
+
+  it('identifies the failing historical sample and allows retry', async () => {
+    const fetch = vi.spyOn(api, 'status').mockRejectedValueOnce(new Error('expired'))
+      .mockResolvedValueOnce({ ...item, models: [], quality: { history, recent, sample_at: 1800, image: 'retried' } })
+    const view = mountHistory({ recent, history })
+    await view.get('button').trigger('click')
+    await flushPromises()
     expect(view.get('[role="alert"]').text()).toContain('Pro3x')
+    expect(view.get('[role="alert"]').text()).toContain(view.get('button').text())
+    expect(view.get('[role="alert"]').text()).toContain('点击该时间重试')
+    await view.get('button').trigger('click')
+    await flushPromises()
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(view.find('[role="alert"]').exists()).toBe(false)
+    expect(view.findAll('img').at(-1)?.attributes('src')).toBe('data:image/png;base64,retried')
+    view.unmount()
+  })
+
+  it('aborts a historical request when closing the detail', async () => {
+    const fetch = vi.spyOn(api, 'status').mockImplementation(() => new Promise(() => {}))
+    const view = mountHistory({ recent, history })
+    await view.get('button').trigger('click')
+    const signal = fetch.mock.calls[0][2]?.signal
+    expect(signal?.aborted).toBe(false)
+    view.unmount()
+    expect(signal?.aborted).toBe(true)
+  })
+
+  it('clears selected images when switching monitors', async () => {
+    vi.spyOn(api, 'status').mockResolvedValue({ ...item, models: [], quality: { history, recent, sample_at: 1800, image: 'older' } })
+    const view = mountHistory({ recent, history })
+    await view.get('button').trigger('click')
+    await flushPromises()
+    await view.setProps({ id: 6, detail: { recent: [], history: [] } })
+    expect(view.find('img').exists()).toBe(false)
     view.unmount()
   })
 })

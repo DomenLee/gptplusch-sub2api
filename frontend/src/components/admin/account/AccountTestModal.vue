@@ -224,6 +224,36 @@
         </button>
       </div>
 
+      <div v-if="supportsQuality" class="rounded-xl border border-purple-200 bg-purple-50 p-3 dark:border-purple-900/50 dark:bg-purple-950/20">
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <div class="text-sm font-semibold text-purple-800 dark:text-purple-200">{{ t('admin.accounts.qualityResult') }}</div>
+            <div v-if="qualityResult" class="text-xs text-purple-700 dark:text-purple-300">
+              {{ t('admin.accounts.qualityStatus', { status: t(`channelStatus.quality.${qualityResult.quality.status}`), score: qualityResult.quality.score ?? '-' }) }}
+            </div>
+          </div>
+          <button
+            type="button"
+            class="rounded-lg bg-purple-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-purple-700 disabled:cursor-not-allowed disabled:opacity-60"
+            :disabled="qualityRunning || !canStartTest"
+            @click="startQualityTest"
+          >
+            {{ qualityRunning ? t('admin.accounts.qualityTesting') : t('admin.accounts.qualityTest') }}
+          </button>
+        </div>
+        <p v-if="qualityError" role="alert" class="mt-2 text-xs text-red-600 dark:text-red-400">{{ qualityError }}</p>
+        <div v-if="qualityResult" class="mt-3">
+          <div class="mb-2 text-xs font-medium text-purple-700 dark:text-purple-300">{{ t('admin.accounts.qualityRecentDrawings') }}</div>
+          <div v-if="qualityResult.recent.length" class="grid grid-cols-3 gap-2">
+            <div v-for="item in qualityResult.recent" :key="item.at" class="overflow-hidden rounded-lg border border-purple-200 bg-white dark:border-purple-900/50 dark:bg-dark-700">
+              <img v-if="item.image" :src="`data:image/png;base64,${item.image}`" :alt="t('channelStatus.quality.pelican')" class="h-24 w-full object-contain" />
+              <div v-else role="alert" class="flex h-24 items-center justify-center p-1 text-xs text-amber-700 dark:text-amber-400">{{ item.failure ? t(`channelStatus.quality.${item.failure}`) : t('admin.accounts.qualityNoDrawing') }}</div>
+            </div>
+          </div>
+          <div v-else class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.accounts.qualityNoDrawing') }}</div>
+        </div>
+      </div>
+
       <div v-if="generatedImages.length > 0" class="space-y-2">
         <div class="text-xs font-medium text-gray-600 dark:text-gray-300">
           {{ t('admin.accounts.imagePreview') }}
@@ -365,7 +395,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch, nextTick } from 'vue'
+import { computed, ref, watch, nextTick, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/components/common/BaseDialog.vue'
 import Select from '@/components/common/Select.vue'
@@ -375,6 +405,7 @@ import { useClipboard } from '@/composables/useClipboard'
 import { buildApiUrl } from '@/api/client'
 import { ADMIN_UI_REQUEST_HEADER } from '@/api/adminUIRequest'
 import { adminAPI } from '@/api/admin'
+import type { AccountQualityResult } from '@/api/admin/accounts'
 import type { Account, ClaudeModel } from '@/types'
 
 const { t } = useI18n()
@@ -422,7 +453,14 @@ const uploadAudioDataURL = ref('')
 const uploadAudioName = ref('')
 const imageFileInput = ref<HTMLInputElement | null>(null)
 const audioFileInput = ref<HTMLInputElement | null>(null)
+const qualityRunning = ref(false)
+const qualityResult = ref<AccountQualityResult | null>(null)
+const qualityError = ref('')
 const isOpenAIAccount = computed(() => props.account?.platform === 'openai')
+const supportsQuality = computed(() =>
+  isOpenAIAccount.value && props.account?.parent_account_id == null && testMode.value === 'default' &&
+  !!selectedModelId.value && !/image|video|^grok-imagine/i.test(selectedModelId.value)
+)
 const isGrokAccount = computed(() => props.account?.platform === 'grok')
 const openAITestModeOptions = computed(() => [
   { value: 'default', label: t('admin.accounts.openai.testModeDefault') },
@@ -674,7 +712,7 @@ const testModeSummary = computed(() => {
 })
 
 const canStartTest = computed(() => {
-  if (status.value === 'connecting') return false
+  if (status.value === 'connecting' || qualityRunning.value) return false
   if (isGrokAccount.value) {
     if (
       grokTestMode.value === 'search' ||
@@ -734,8 +772,8 @@ const pickDefaultModelForMode = () => {
 }
 
 watch(
-  () => props.show,
-  async (newVal) => {
+  [() => props.show, () => props.account?.id],
+  async ([newVal]) => {
     if (newVal && props.account) {
       testPrompt.value = ''
       testMode.value = 'default'
@@ -760,13 +798,16 @@ watch(grokTestMode, () => {
   applyDefaultPromptForMode()
 })
 
+let modelRequest = 0
 const loadAvailableModels = async () => {
   if (!props.account) return
+  const request = ++modelRequest
 
   loadingModels.value = true
   selectedModelId.value = '' // Reset selection before loading
   try {
     const models = await adminAPI.accounts.getAvailableModels(props.account.id)
+    if (request !== modelRequest) return
     availableModels.value = props.account.platform === 'gemini' || props.account.platform === 'antigravity'
       ? sortTestModels(models)
       : models
@@ -781,12 +822,13 @@ const loadAvailableModels = async () => {
       }
     }
   } catch (error) {
+    if (request !== modelRequest) return
     console.error('Failed to load available models:', error)
     // Fallback to empty list
     availableModels.value = []
     selectedModelId.value = ''
   } finally {
-    loadingModels.value = false
+    if (request === modelRequest) loadingModels.value = false
   }
 }
 
@@ -799,6 +841,43 @@ const resetState = () => {
   generatedAudios.value = []
   generatedVideos.value = []
   previewImageUrl.value = ''
+}
+
+let qualityController: AbortController | undefined
+watch([() => props.show, () => props.account?.id, selectedModelId, supportsQuality], () => {
+  qualityController?.abort()
+  qualityRunning.value = false
+  qualityResult.value = null
+  qualityError.value = ''
+  if (props.show && supportsQuality.value) void requestQuality(false)
+})
+onBeforeUnmount(() => qualityController?.abort())
+
+const startQualityTest = () => requestQuality(true)
+
+async function requestQuality(run: boolean) {
+  const account = props.account
+  if (!account || !supportsQuality.value || qualityRunning.value) return
+  qualityController?.abort()
+  qualityController = new AbortController()
+  const { signal } = qualityController
+  qualityRunning.value = run
+  qualityError.value = ''
+  try {
+    const request = run ? adminAPI.accounts.runAccountQuality : adminAPI.accounts.getAccountQuality
+    const result = await request(account.id, selectedModelId.value, signal)
+    if (signal.aborted) return
+    qualityResult.value = result.quality.checked_at ? result : null
+    if (result.quality.failures && Object.keys(result.quality.failures).length) {
+      qualityError.value = t('admin.accounts.qualityPartial', { name: account.name })
+    }
+  } catch {
+    if (!signal.aborted) {
+      qualityError.value = t(run ? 'admin.accounts.qualityTestFailed' : 'admin.accounts.qualityLoadFailed', { name: account.name })
+    }
+  } finally {
+    if (!signal.aborted) qualityRunning.value = false
+  }
 }
 
 const handleClose = () => {

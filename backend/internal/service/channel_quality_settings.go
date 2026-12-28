@@ -16,7 +16,7 @@ const SettingKeyChannelQuality = "channel_monitor_quality"
 type ChannelQualitySettings struct {
 	legacyMonitorID int64   // 仅未保存过后台配置时兼容旧版指定的监控
 	GroupIDs        []int64 `json:"group_ids"`
-	JudgeMonitorID  int64   `json:"judge_monitor_id"`
+	JudgeMonitorID  int64   `json:"judge_monitor_id"` // 仅兼容旧配置及历史缓存键，不再发起评审
 }
 
 func (c ChannelQualitySettings) Validate() error {

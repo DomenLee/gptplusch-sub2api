@@ -595,7 +595,7 @@ export default {
   channelStatus: {
     quality: {
       settings: 'Model quality sampling · every 30 min',
-      setup: 'Defaults to Pro3x 不降智 only. Select up to 32 groups. Each needs an enabled local OpenAI monitor with a key bound directly to that group. The lowest valid monitor ID is used. Each round uses 4 billed requests per group plus 1 for visual scoring.',
+      setup: 'Defaults to Pro3x 不降智 only. Select up to 32 groups. Each needs an enabled local OpenAI monitor with a key bound directly to that group. The lowest valid monitor ID is used. Each round uses 4 billed requests per group. Pelican drawings are generated without visual scoring.',
       selected: '{count} groups selected',
       reset: 'Restore default',
       clear: 'Disable all',
@@ -604,7 +604,7 @@ export default {
       checkJudge: 'Check monitor',
       judgeConflict: '{names} shares the evaluator group or model. Only images will be saved. Choose a different group and vision model.',
       judgeHint: 'Choose a local vision monitor in a different group with a different model. Without an available evaluator, samples are saved without a composite score.',
-      loadJudge: 'Could not load evaluator monitors. Refresh to retry.',
+      loadJudge: 'Could not load sampling monitors. Refresh to retry.',
       noDefault: 'Pro3x 不降智 was not found. Select groups manually and save.',
       noBinding: 'No eligible monitor for {names}. Check the local API base URL, enable an OpenAI probe with a valid key bound to the group, then refresh.',
       loadGroups: 'Could not load sampling groups. Refresh to retry.',
@@ -636,7 +636,12 @@ export default {
       sampleEmpty: 'No image for this sample',
       reference: 'Earlier high-scoring sample',
       referenceEmpty: 'No earlier sample scoring at least 90',
-      method: 'Select a time to view the drawing. Weights: candy 30%, drawing 40%, logic 15%, coding 15%. A drawing below 75 or another task below 100 triggers rechecks. Only the primary model is sampled, not every account.',
+      method: 'The latest 3 pelican results appear above. Select a historical time to view its image. Drawings do not affect scores or sampling status. Weights: candy 50%, logic 25%, coding 25%. A scored task below 100 triggers rechecks. Only the primary model is sampled, not every account.',
+      recent: 'Latest 3 pelican results · not scored',
+      drawingOnly: 'Pelican results are displayed without scoring',
+      imageReady: 'Generated · not scored',
+      imageLoad: 'Image failed to load. Reopen details to retry.',
+      loadSample: 'Could not load the image for {name} at {time}. Select that time to retry.',
       time: 'Checked at',
       result: 'Status',
       loadImage: 'Could not load samples or images for {name}. Reopen details.'

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -67,14 +68,13 @@ type channelQualityProbe struct {
 	settings SettingRepository
 	request  func(context.Context, *ChannelMonitor, string) (string, int, error)
 	render   func(context.Context, string) ([]byte, error)
-	judge    func(context.Context, *ChannelMonitor, []byte) (string, int, error)
 }
 
 func newChannelQualityProbe(cache ChannelQualityCache, keys ChannelQualityBindings, settings SettingRepository) *channelQualityProbe {
 	if cache == nil || keys == nil || settings == nil {
 		return nil
 	}
-	return &channelQualityProbe{cache: cache, keys: keys, settings: settings, request: requestQuality, render: renderPelican, judge: judgePelican}
+	return &channelQualityProbe{cache: cache, keys: keys, settings: settings, request: requestQuality, render: renderPelican}
 }
 
 func (q *channelQualityProbe) matches(m *ChannelMonitor, c ChannelQualitySettings) bool {
@@ -87,7 +87,8 @@ func (q *channelQualityProbe) matches(m *ChannelMonitor, c ChannelQualitySetting
 	return c.GroupIDs == nil || len(c.GroupIDs) > 0
 }
 
-// 缓存键包含密文而非明文；切换评审、模型或监控 Key 后不能沿用旧成绩。
+// 保留旧评审 ID 参与缓存键以继续读取已有图片；该配置不再触发视觉评分。
+// 缓存键包含密文而非明文；切换模型或监控 Key 后不能沿用旧成绩。
 func (q *channelQualityProbe) resultKey(m *ChannelMonitor, c ChannelQualitySettings) string {
 	hash := sha256.Sum256([]byte(strings.Join([]string{m.Endpoint, m.APIMode, m.PrimaryModel, m.APIKey}, "\x00")))
 	return fmt.Sprintf("v2:%d:%d:%x", m.ID, c.JudgeMonitorID, hash[:16])
@@ -131,9 +132,27 @@ func (q *channelQualityProbe) latestBatch(ctx context.Context, monitors []*Chann
 		if r.CheckedAt == nil || time.Since(*r.CheckedAt) > qualityInterval+5*time.Minute {
 			r = &ChannelQuality{GroupID: r.GroupID, Status: "stale", CheckedAt: r.CheckedAt}
 		}
-		out[ids[k]] = r
+		view := r.withoutDrawingScore()
+		out[ids[k]] = &view
 	}
 	return out
+}
+
+// 兼容已缓存的四项成绩，不改写历史，也不把缺少绘图评分当成抽检未完成。
+func (r ChannelQuality) withoutDrawingScore() ChannelQuality {
+	if r.Scores == nil && r.Failures == nil {
+		return r
+	}
+	r.Scores = maps.Clone(r.Scores)
+	r.Streak = maps.Clone(r.Streak)
+	r.Failures = maps.Clone(r.Failures)
+	delete(r.Scores, "pelican")
+	delete(r.Streak, "pelican")
+	if r.HasImage {
+		delete(r.Failures, "pelican")
+	}
+	r.summarize()
+	return r
 }
 
 func (c ChannelQualitySettings) includes(id int64, isDefault bool) bool {
@@ -215,13 +234,12 @@ func (s *ChannelMonitorService) checkQuality(parent context.Context, now time.Ti
 		return err
 	}
 	slices.SortFunc(monitors, func(a, b *ChannelMonitor) int { return cmp.Compare(a.ID, b.ID) })
-	var judge *qualityTarget
 	var targets []qualityTarget
 	seen := map[int64]bool{}
 	candidates := make([]*ChannelMonitor, 0, len(monitors))
 	keys := make(map[int64]string)
 	for _, m := range monitors {
-		if !q.matches(m, c) && m.ID != c.JudgeMonitorID {
+		if !q.matches(m, c) {
 			continue
 		}
 		if !m.Enabled || m.Provider != MonitorProviderOpenAI || defaultCheckMode(m.CheckMode) == MonitorCheckModeQuota {
@@ -247,9 +265,6 @@ func (s *ChannelMonitorService) checkQuality(parent context.Context, now time.Ti
 		}
 		target.groupID = g.ID
 		target.defaultGroup = defaultQualityGroup(g.Name)
-		if m.ID == c.JudgeMonitorID {
-			judge = &target
-		}
 		if !c.includes(g.ID, target.defaultGroup) || seen[g.ID] {
 			continue
 		}
@@ -287,7 +302,7 @@ func (s *ChannelMonitorService) checkQuality(parent context.Context, now time.Ti
 			if !active() {
 				return
 			}
-			if e := q.run(ctx, t, judge, now, active); e != nil {
+			if e := q.run(ctx, t, now, active); e != nil {
 				errs <- e
 			}
 		})
@@ -297,7 +312,7 @@ func (s *ChannelMonitorService) checkQuality(parent context.Context, now time.Ti
 	return <-errs
 }
 
-func (q *channelQualityProbe) run(ctx context.Context, t qualityTarget, judge *qualityTarget, now time.Time, active func() bool) error {
+func (q *channelQualityProbe) run(ctx context.Context, t qualityTarget, now time.Time, active func() bool) error {
 	slot := fmt.Sprintf("group:%d:%d", t.groupID, now.Truncate(qualityInterval).Unix())
 	claimed, err := q.cache.Claim(ctx, slot, 2*qualityInterval)
 	if err != nil || !claimed {
@@ -307,11 +322,7 @@ func (q *channelQualityProbe) run(ctx context.Context, t qualityTarget, judge *q
 	if err != nil {
 		return err
 	}
-	var reviewer *ChannelMonitor
-	if judge != nil && judge.groupID != t.groupID && judge.monitor.PrimaryModel != t.monitor.PrimaryModel {
-		reviewer = &judge.monitor
-	}
-	result := q.sample(ctx, &t.monitor, reviewer, active)
+	result := q.sample(ctx, &t.monitor, active)
 	if !active() {
 		return nil
 	}

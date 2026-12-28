@@ -26,19 +26,8 @@
     <p v-if="groups && loaded && missing.length" role="alert" class="text-xs text-amber-700 dark:text-amber-400">
       {{ t('channelStatus.quality.noBinding', { names: missing.join('、') }) }}
     </p>
-    <label class="block">
-      <span class="input-label">{{ t('channelStatus.quality.judge') }}</span>
-      <select v-model="judge" class="input">
-        <option :value="0">{{ t('channelStatus.quality.manual') }}</option>
-        <option v-if="judge && !monitors.some(m => m.id === judge)" :value="judge">#{{ judge }} · {{ t('channelStatus.quality.checkJudge') }}</option>
-        <option v-for="m in monitors" :key="m.id" :value="m.id">#{{ m.id }} · {{ m.name }} · {{ m.primary_model }}</option>
-      </select>
-    </label>
-    <p v-if="loaded && conflicts.length" role="alert" class="text-xs text-amber-700 dark:text-amber-400">
-      {{ t('channelStatus.quality.judgeConflict', { names: conflicts.join('、') }) }}
-    </p>
     <p v-if="failed" role="alert" class="text-xs text-amber-700">{{ t('channelStatus.quality.loadJudge') }}</p>
-    <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('channelStatus.quality.judgeHint') }}</p>
+    <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('channelStatus.quality.drawingOnly') }}</p>
   </fieldset>
 </template>
 
@@ -62,18 +51,6 @@ function groupLabel(id: number) {
   return `${props.groups?.find(g => g.id === id)?.name ?? ''} #${id}`
 }
 const missing = computed(() => selected.value.filter(id => !monitors.value.some(m => m.quality_group_id === id)).map(groupLabel))
-const conflicts = computed(() => {
-  const reviewer = monitors.value.find(m => m.id === judge.value)
-  if (!reviewer) return []
-  return selected.value.filter(id => {
-    const target = monitors.value.find(m => m.quality_group_id === id)
-    return reviewer.quality_group_id === id || target?.primary_model === reviewer.primary_model
-  }).map(groupLabel)
-})
-const judge = computed({
-  get: () => model.value.judge_monitor_id,
-  set: (id: number) => { model.value = { ...model.value, judge_monitor_id: id } },
-})
 function update(ids: number[] | null) {
   model.value = { ...model.value, group_ids: ids }
 }

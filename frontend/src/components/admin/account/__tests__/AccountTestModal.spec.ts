@@ -2,15 +2,17 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import AccountTestModal from '../AccountTestModal.vue'
 
-const { getAvailableModels, copyToClipboard } = vi.hoisted(() => ({
+const { getAvailableModels, getAccountQuality, runAccountQuality, copyToClipboard } = vi.hoisted(() => ({
   getAvailableModels: vi.fn(),
+  getAccountQuality: vi.fn(),
+  runAccountQuality: vi.fn(),
   copyToClipboard: vi.fn()
 }))
 
 vi.mock('@/api/admin', () => ({
   adminAPI: {
     accounts: {
-      getAvailableModels
+      getAvailableModels, getAccountQuality, runAccountQuality
     }
   }
 }))
@@ -96,6 +98,8 @@ describe('AccountTestModal', () => {
       { id: 'gemini-2.5-flash-image', display_name: 'Gemini 2.5 Flash Image' },
       { id: 'gemini-3.1-flash-image', display_name: 'Gemini 3.1 Flash Image' }
     ])
+    getAccountQuality.mockReset()
+    runAccountQuality.mockReset()
     copyToClipboard.mockReset()
     Object.defineProperty(globalThis, 'localStorage', {
       value: {
@@ -117,6 +121,52 @@ describe('AccountTestModal', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+  })
+
+  const openAI = { id: 9, name: 'Test', platform: 'openai', type: 'apikey', status: 'active' }
+  const quality = { quality: { checked_at: '2026-12-26T00:00:00Z', status: 'passed', score: 100 }, recent: [{ at: 1, image: 'QUJD' }] }
+
+  it('打开只读取历史，点击才测试，过期的历史响应不覆盖新结果', async () => {
+    getAvailableModels.mockResolvedValue([{ id: 'text-model' }])
+    let resolveHistory!: (value: unknown) => void
+    getAccountQuality.mockReturnValue(new Promise(resolve => { resolveHistory = resolve }))
+    runAccountQuality.mockResolvedValue(quality)
+    const wrapper = mountModal(openAI)
+    await wrapper.setProps({ show: true })
+    await flushPromises()
+    expect(getAccountQuality).toHaveBeenCalledWith(9, 'text-model', expect.any(AbortSignal))
+    expect(runAccountQuality).not.toHaveBeenCalled()
+    await wrapper.findAll('button').find(b => b.text() === 'admin.accounts.qualityTest')!.trigger('click')
+    await flushPromises()
+    expect(runAccountQuality).toHaveBeenCalledTimes(1)
+    resolveHistory({ quality: {}, recent: [] })
+    await flushPromises()
+    expect(wrapper.find('img').attributes('src')).toBe('data:image/png;base64,QUJD')
+  })
+
+  it('重新打开读取已有结果，切换账号清空图片并展示读取失败提示', async () => {
+    getAvailableModels.mockResolvedValue([{ id: 'text-model' }])
+    getAccountQuality.mockResolvedValueOnce(quality).mockRejectedValueOnce(new Error('offline'))
+    const wrapper = mountModal(openAI)
+    await wrapper.setProps({ show: true })
+    await flushPromises()
+    expect(wrapper.find('img').exists()).toBe(true)
+    await wrapper.setProps({ account: { ...openAI, id: 10 } } as any)
+    await flushPromises()
+    expect(wrapper.find('img').exists()).toBe(false)
+    expect(wrapper.get('[role="alert"]').text()).toContain('qualityLoadFailed')
+    expect(runAccountQuality).not.toHaveBeenCalled()
+  })
+
+  it('影子账号和图片模型不加载质量测试', async () => {
+    getAvailableModels.mockResolvedValueOnce([{ id: 'text-model' }]).mockResolvedValueOnce([{ id: 'gpt-image-1' }])
+    const wrapper = mountModal({ ...openAI, parent_account_id: 1 })
+    await wrapper.setProps({ show: true })
+    await flushPromises()
+    await wrapper.setProps({ account: { ...openAI, id: 10 } } as any)
+    await flushPromises()
+    expect(getAccountQuality).not.toHaveBeenCalled()
+    expect(wrapper.text()).not.toContain('admin.accounts.qualityTest')
   })
 
   it('gemini 图片模型测试会携带提示词并渲染图片预览', async () => {

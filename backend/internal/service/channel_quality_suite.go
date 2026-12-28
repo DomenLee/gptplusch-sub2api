@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"go/ast"
@@ -27,7 +26,7 @@ func qualityError(code int, err error) string {
 	return ""
 }
 
-func (q *channelQualityProbe) sample(ctx context.Context, m, reviewer *ChannelMonitor, active func() bool) ChannelQuality {
+func sampleQuality(ctx context.Context, request func(context.Context, string) (string, int, error), render func(context.Context, string) ([]byte, error), active func() bool) ChannelQuality {
 	result := ChannelQuality{Scores: map[string]int{}, Failures: map[string]string{}}
 	reasoning, want := qualityQuestions(randIntInRange(31, 97), randIntInRange(4, 12), randIntInRange(101, 299))
 	price := randIntInRange(2, 9)
@@ -36,7 +35,7 @@ func (q *channelQualityProbe) sample(ctx context.Context, m, reviewer *ChannelMo
 		if !active() {
 			return result
 		}
-		text, status, err := q.request(ctx, m, task.prompt)
+		text, status, err := request(ctx, task.prompt)
 		if failure := qualityError(status, err); failure != "" {
 			result.Failures[task.name] = failure
 			continue
@@ -69,67 +68,75 @@ func (q *channelQualityProbe) sample(ctx context.Context, m, reviewer *ChannelMo
 			}
 			result.Scores[task.name] = value
 		case "pelican":
-			png, err := q.render(ctx, text)
+			png, err := render(ctx, text)
 			if err != nil {
 				result.Failures[task.name] = "render"
 				continue
 			}
 			result.PNG = png
 			result.HasImage = true
-			if reviewer == nil {
-				result.Failures[task.name] = "reviewer"
-				continue
-			}
-			if !active() {
-				return result
-			}
-			raw, code, err := q.judge(ctx, reviewer, png)
-			if failure := qualityError(code, err); failure != "" {
-				result.Failures[task.name] = failure
-				continue
-			}
-			value, ok := visualScore(raw)
-			if !ok {
-				result.Failures[task.name] = "invalid"
-				continue
-			}
-			result.Scores[task.name] = value
 		}
 	}
 	return result
 }
 
+func (q *channelQualityProbe) sample(ctx context.Context, m *ChannelMonitor, active func() bool) ChannelQuality {
+	return sampleQuality(ctx, func(ctx context.Context, prompt string) (string, int, error) {
+		return q.request(ctx, m, prompt)
+	}, q.render, active)
+}
+
 // 下一轮自动复测，只有同一项目连续三轮异常才作确认。故障或漏跑中断该项连续计数。
 func (r *ChannelQuality) finish(prev *ChannelQuality) {
 	r.Streak = map[string]int{}
-	r.Status = "passed"
-	if len(r.Scores) == 4 {
-		total := float64(30*r.Scores["candy"]+40*r.Scores["pelican"]+15*r.Scores["logic"]+15*r.Scores["code"]) / 100
-		r.Score = &total
-	} else {
-		r.Status = "incomplete"
-	}
-	confirmed := 0
-	for item, value := range r.Scores {
-		if value == 100 || item == "pelican" && value >= 75 {
+	for _, item := range []string{"candy", "logic", "code"} {
+		value, ok := r.Scores[item]
+		if !ok || r.Failures[item] != "" || value == 100 {
 			continue
 		}
 		r.Streak[item] = 1
-		if prev != nil && prev.CheckedAt != nil && prev.GroupID == r.GroupID && r.CheckedAt.Truncate(qualityInterval).Sub(prev.CheckedAt.Truncate(qualityInterval)) == qualityInterval {
+		if prev != nil && prev.CheckedAt != nil && r.CheckedAt != nil && prev.GroupID == r.GroupID && r.CheckedAt.Truncate(qualityInterval).Sub(prev.CheckedAt.Truncate(qualityInterval)) == qualityInterval {
 			r.Streak[item] = min(3, prev.Streak[item]+1)
 		}
-		if r.Streak[item] >= 3 {
+	}
+	r.summarize()
+}
+
+// 鹈鹕仅展示图片；其余三项按原 30:15:15 比例归一化为 50%、25%、25%。
+func (r *ChannelQuality) summarize() {
+	r.Score = nil
+	r.Status = "passed"
+	total, checked, confirmed, rechecking := 0, 0, 0, false
+	for _, item := range []struct {
+		name   string
+		weight int
+	}{{"candy", 2}, {"logic", 1}, {"code", 1}} {
+		value, ok := r.Scores[item.name]
+		if !ok || r.Failures[item.name] != "" {
+			continue
+		}
+		checked++
+		total += value * item.weight
+		if value == 100 {
+			continue
+		}
+		rechecking = true
+		if r.Streak[item.name] >= 3 {
 			confirmed++
 		}
+	}
+	if checked == 3 {
+		score := float64(total) / 4
+		r.Score = &score
+	} else {
+		r.Status = "incomplete"
 	}
 	switch {
 	case confirmed > 1:
 		r.Status = "suspect"
-	case r.Streak["pelican"] >= 3:
-		r.Status = "drawing"
 	case confirmed == 1:
 		r.Status = "weak"
-	case len(r.Streak) > 0:
+	case rechecking:
 		r.Status = "rechecking"
 	}
 }
@@ -197,19 +204,4 @@ func evalFare(expr ast.Expr, n int) (int, bool) {
 		return int(z), z >= -1000000 && z <= 1000000
 	}
 	return 0, false
-}
-
-func visualScore(raw string) (int, bool) {
-	var values []*int
-	if json.Unmarshal([]byte(raw), &values) != nil || len(values) != 5 {
-		return 0, false
-	}
-	score := 0
-	for _, v := range values {
-		if v == nil || *v < 0 || *v > 20 {
-			return 0, false
-		}
-		score += *v
-	}
-	return score, true
 }

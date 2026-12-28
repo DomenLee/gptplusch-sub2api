@@ -2,16 +2,22 @@ package service
 
 import (
 	"context"
+	"slices"
 	"time"
 )
 
 type ChannelQualityDetail struct {
-	History     []ChannelQuality `json:"history"`
-	SampleAt    int64            `json:"sample_at,omitempty"`
-	Image       []byte           `json:"image,omitempty"`
-	ReferenceAt int64            `json:"reference_at,omitempty"`
-	Reference   []byte           `json:"reference,omitempty"`
-	Failed      bool             `json:"failed,omitempty"`
+	History  []ChannelQuality      `json:"history"`
+	Recent   []ChannelQualityImage `json:"recent"`
+	SampleAt int64                 `json:"sample_at,omitempty"`
+	Image    []byte                `json:"image,omitempty"`
+	Failed   bool                  `json:"failed,omitempty"`
+}
+
+type ChannelQualityImage struct {
+	At      int64  `json:"at"`
+	Image   []byte `json:"image,omitempty"`
+	Failure string `json:"failure,omitempty"`
 }
 
 // 只有主动打开详情时才读图片，列表刷新以及 15/30 天可用率请求不附带图片。
@@ -46,29 +52,43 @@ func (s *ChannelMonitorService) QualityDetail(ctx context.Context, id, at int64)
 	if err != nil {
 		return failed
 	}
-	d := &ChannelQualityDetail{History: rows}
-	if at == 0 && len(rows) > 0 {
-		at = rows[0].CheckedAt.Unix()
-	}
-	for _, r := range rows {
-		if !r.HasImage {
+	slices.SortStableFunc(rows, func(a, b ChannelQuality) int {
+		if a.CheckedAt == nil {
+			if b.CheckedAt == nil {
+				return 0
+			}
+			return 1
+		}
+		if b.CheckedAt == nil {
+			return -1
+		}
+		return b.CheckedAt.Compare(*a.CheckedAt)
+	})
+	d := &ChannelQualityDetail{History: rows, Recent: []ChannelQualityImage{}}
+	for i := range rows {
+		rows[i] = rows[i].withoutDrawingScore()
+		r := rows[i]
+		if r.CheckedAt == nil {
 			continue
 		}
 		stamp := r.CheckedAt.Unix()
-		if stamp == at {
-			d.SampleAt = stamp
-			d.Image, err = q.cache.Image(ctx, key, r.GroupID, stamp)
-			if err != nil {
+		// 最近三轮包含生成失败的轮次，避免跳过失败后造成“连续成功”的错觉。
+		if len(d.Recent) >= 3 && stamp != at {
+			continue
+		}
+		image := ChannelQualityImage{At: stamp, Failure: r.Failures["pelican"]}
+		if r.HasImage {
+			image.Image, err = q.cache.Image(ctx, key, r.GroupID, stamp)
+			if err != nil || len(image.Image) == 0 {
+				image.Failure = "imageLoad"
 				d.Failed = true
 			}
 		}
-		// 仅采用更早的真实高分样本，不将当前结果或手绘示意图标成标准答案。
-		if stamp < at && d.ReferenceAt == 0 && r.Scores["pelican"] >= 90 {
-			d.ReferenceAt = stamp
-			d.Reference, err = q.cache.Image(ctx, key, r.GroupID, stamp)
-			if err != nil {
-				d.Failed = true
-			}
+		if len(d.Recent) < 3 {
+			d.Recent = append(d.Recent, image)
+		}
+		if stamp == at {
+			d.SampleAt, d.Image = stamp, image.Image
 		}
 	}
 	return d
