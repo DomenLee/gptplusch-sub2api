@@ -27,7 +27,15 @@
           </strong>
         </div>
       </div>
-      <p v-if="fresh && (quality.scores || quality.failures)" class="mt-2">
+      <p v-if="fresh && quality.pelican_review" class="mt-2">
+        <strong v-if="quality.pelican_review.score != null" class="tabular-nums text-gray-800 dark:text-gray-200">
+          {{ t('channelStatus.quality.imageScore', { score: quality.pelican_review.score }) }}
+        </strong>
+        <span v-else role="alert" class="text-amber-700 dark:text-amber-400">
+          {{ t('channelStatus.quality.noScore') }} · {{ t(`channelStatus.quality.${quality.pelican_review.failure || 'reviewer'}`) }}
+        </span>
+      </p>
+      <p v-else-if="fresh && (quality.scores || quality.failures)" class="mt-2">
         {{ t('channelStatus.quality.drawingOnly') }}
         <span v-if="quality.failures?.pelican" class="text-amber-700 dark:text-amber-400">
           · {{ t(`channelStatus.quality.${quality.failures.pelican}`) }}

@@ -229,6 +229,18 @@ func TestChannelQualityAdapters(t *testing.T) {
 				field = "max_output_tokens"
 			}
 			require.EqualValues(t, 12288, h.lastBody[field])
+			m.PrimaryModel = "gpt-6.3-astra"
+			_, code, err = judgePelican(t.Context(), m, []byte("png"))
+			require.NoError(t, err)
+			require.Equal(t, 200, code)
+			require.Equal(t, "gpt-6.3-astra", h.lastBody["model"])
+			require.Equal(t, tc.path, h.lastPath)
+			const pngURL = "data:image/png;base64,cG5n"
+			if tc.mode == MonitorAPIModeResponses {
+				require.Equal(t, []any{map[string]any{"role": "user", "content": []any{map[string]any{"type": "input_text", "text": pelicanRubric}, map[string]any{"type": "input_image", "image_url": pngURL}}}}, h.lastBody["input"])
+			} else {
+				require.Equal(t, []any{map[string]any{"role": "user", "content": []any{map[string]any{"type": "text", "text": pelicanRubric}, map[string]any{"type": "image_url", "image_url": map[string]any{"url": pngURL}}}}}, h.lastBody["messages"])
+			}
 		})
 	}
 }

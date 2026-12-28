@@ -86,6 +86,7 @@ type channelMonitorUpdateRequest struct {
 }
 
 type channelMonitorResponse struct {
+	PelicanJudgeModel   string                               `json:"pelican_judge_model,omitempty"`
 	QualityGroupID      int64                                `json:"quality_group_id,omitempty"`
 	ID                  int64                                `json:"id"`
 	Name                string                               `json:"name"`
@@ -282,6 +283,7 @@ func (h *ChannelMonitorHandler) List(c *gin.Context) {
 		row := buildListItemResponse(m, summaries[m.ID])
 		if g := groups[m.ID]; g != nil {
 			row.QualityGroupID = g.ID
+			row.PelicanJudgeModel = service.PelicanJudgeModel(g)
 		}
 		out = append(out, row)
 	}

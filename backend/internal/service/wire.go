@@ -275,6 +275,7 @@ func ProvideAccountTestService(
 	settingService *SettingService,
 	pluginManager *PluginManager,
 	qualityCache ChannelQualityCache,
+	qualityMonitor *ChannelMonitorService,
 ) *AccountTestService {
 	service := NewAccountTestService(
 		accountRepo,
@@ -291,6 +292,7 @@ func ProvideAccountTestService(
 	service.SetSettingService(settingService)
 	service.SetPluginManager(pluginManager)
 	service.qualityCache = qualityCache
+	service.qualityMonitor = qualityMonitor
 	return service
 }
 

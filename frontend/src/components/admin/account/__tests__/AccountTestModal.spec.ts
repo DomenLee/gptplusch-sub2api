@@ -158,6 +158,25 @@ describe('AccountTestModal', () => {
     expect(runAccountQuality).not.toHaveBeenCalled()
   })
 
+  it('展示本次评分失败及历史图片的评分模型，读取时不触发评审', async () => {
+    getAvailableModels.mockResolvedValue([{ id: 'text-model' }])
+    getAccountQuality.mockResolvedValueOnce({
+      quality: { ...quality.quality, score: undefined, pelican_review: { failure: 'limited' } },
+      recent: [
+        { at: 2, image: 'QUJD', pelican_review: { failure: 'limited' } },
+        { at: 1, image: 'QUJD', pelican_review: { score: 50, model: 'gpt-6.3-astra' } }
+      ]
+    })
+    const wrapper = mountModal(openAI)
+    await wrapper.setProps({ show: true })
+    await flushPromises()
+    expect(wrapper.text()).toContain('admin.accounts.qualityPartial')
+    expect(wrapper.text()).toContain('channelStatus.quality.limited')
+    expect(wrapper.text()).toContain('gpt-6.3-astra')
+    expect(runAccountQuality).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
   it('影子账号和图片模型不加载质量测试', async () => {
     getAvailableModels.mockResolvedValueOnce([{ id: 'text-model' }]).mockResolvedValueOnce([{ id: 'gpt-image-1' }])
     const wrapper = mountModal({ ...openAI, parent_account_id: 1 })

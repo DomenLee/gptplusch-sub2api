@@ -77,6 +77,7 @@ export interface ChannelMonitor {
   extra_models: string[]
   group_name: string
   quality_group_id?: number
+  pelican_judge_model?: string
   enabled: boolean
   interval_seconds: number
   /** 每次调度在 interval 基础上 ± [0, jitter] 的随机偏移（秒），0 = 固定间隔 */

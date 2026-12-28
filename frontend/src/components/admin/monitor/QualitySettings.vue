@@ -27,7 +27,23 @@
       {{ t('channelStatus.quality.noBinding', { names: missing.join('、') }) }}
     </p>
     <p v-if="failed" role="alert" class="text-xs text-amber-700">{{ t('channelStatus.quality.loadJudge') }}</p>
-    <p class="text-xs text-gray-500 dark:text-gray-400">{{ t('channelStatus.quality.drawingOnly') }}</p>
+    <label class="block space-y-1 text-sm">
+      <span class="font-medium">{{ t('channelStatus.quality.judge') }}</span>
+      <select v-model.number="judge" class="input w-full" :disabled="!judge && !judges.length">
+        <option :value="0">{{ t('channelStatus.quality.manual') }}</option>
+        <option v-if="judge && !currentJudge" :value="judge" disabled>{{ t('channelStatus.quality.checkJudge') }} #{{ judge }}</option>
+        <option v-for="m in judges" :key="m.id" :value="m.id">
+          {{ groupLabel(m.quality_group_id!) }} · {{ m.name }} #{{ m.id }} · {{ m.pelican_judge_model }}
+        </option>
+      </select>
+    </label>
+    <p class="text-xs leading-5 text-gray-500 dark:text-gray-400">{{ t('channelStatus.quality.judgeHint') }}</p>
+    <p v-if="loaded && !currentJudge && (judge || !judges.length)" :role="judge ? 'alert' : undefined" class="text-xs text-amber-700 dark:text-amber-400">
+      {{ t('channelStatus.quality.noJudge', { id: judge ? `#${judge}` : '' }) }}
+    </p>
+    <p v-if="conflicts.length" role="alert" class="text-xs text-amber-700 dark:text-amber-400">
+      {{ t('channelStatus.quality.judgeConflict', { names: conflicts.join('、') }) }}
+    </p>
   </fieldset>
 </template>
 
@@ -51,6 +67,21 @@ function groupLabel(id: number) {
   return `${props.groups?.find(g => g.id === id)?.name ?? ''} #${id}`
 }
 const missing = computed(() => selected.value.filter(id => !monitors.value.some(m => m.quality_group_id === id)).map(groupLabel))
+// Eligibility comes from verified local key bindings, never the card's display name.
+const judges = computed(() => loaded.value ? monitors.value.filter(m => m.pelican_judge_model) : [])
+const judge = computed({
+  get: () => model.value.pelican_judge_id ?? 0,
+  set: (id: number) => { model.value = { ...model.value, pelican_judge_id: id } },
+})
+const currentJudge = computed(() => judges.value.find(m => m.id === judge.value))
+const conflicts = computed(() => {
+  const reviewer = currentJudge.value
+  if (!reviewer) return []
+  return selected.value.filter(id => {
+    const target = monitors.value.find(m => m.quality_group_id === id)
+    return id === reviewer.quality_group_id || target?.primary_model?.trim().toLowerCase() === reviewer.pelican_judge_model
+  }).map(groupLabel)
+})
 function update(ids: number[] | null) {
   model.value = { ...model.value, group_ids: ids }
 }

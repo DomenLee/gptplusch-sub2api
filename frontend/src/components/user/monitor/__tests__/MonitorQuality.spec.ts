@@ -63,6 +63,19 @@ describe('channel quality sample', () => {
 })
 
 describe('quality scores and unscored drawings', () => {
+  it('shows the reviewed score, including zero, without changing the sampling status', async () => {
+    const quality = { status: 'passed' as const, passed: 3, checked_at: new Date().toISOString(), scores: { candy: 100, logic: 100, code: 100 } }
+    const card = mountCard({ ...quality, score: 60, pelican_review: { score: 0 } })
+    expect(card.text()).toContain('鹈鹕 0/100 · 权重 40%')
+    expect(card.text()).toContain('60.0/100')
+    expect(card.text()).not.toContain('不参与评分')
+    await card.setProps({ item: { ...item, quality: { ...quality, pelican_review: { failure: 'timeout' } } } })
+    expect(card.text()).toContain('实测正常')
+    expect(card.get('[role="alert"]').text()).toContain('请求超时')
+    expect(card.text()).not.toContain('/100')
+    card.unmount()
+  })
+
   it('shows three scores and a separate drawing result without affecting the aggregate', async () => {
     const checked_at = new Date().toISOString()
     const scores = { candy: 100, logic: 100, code: 100 }
@@ -112,6 +125,23 @@ describe('recent pelican results', () => {
     expect(view.findAll('figure')[1].get('[role="alert"]').text()).toContain('图片渲染失败')
     expect(view.get('tbody').text()).toContain('已生成 · 不评分')
     expect(view.get('tbody').text()).not.toContain('12')
+    view.unmount()
+  })
+
+  it('pairs scores and contact issues with the right image, even for older samples', async () => {
+    const review = { score: 50, model: 'gpt-6.3-astra', parts: [8, 8, 2, 14, 18], issues: ['saddle', 'pedals'] }
+    const rows = [{ ...history![0], score: 80, pelican_review: review }]
+    vi.spyOn(api, 'status').mockResolvedValue({ ...item, models: [], quality: { history: rows, sample_at: 1800, image: 'older' } })
+    const view = mountHistory({ recent: [{ ...recent[0], pelican_review: { score: 85 } }], history: rows })
+    expect(view.get('figure').text()).toContain('85/100')
+    expect(view.get('tbody').text()).toContain('80.0')
+    await view.get('button').trigger('click')
+    await flushPromises()
+    const prior = view.findAll('figure')[1]
+    expect(prior.text()).toContain('50/100')
+    expect(prior.text()).toContain('gpt-6.3-astra')
+    expect(prior.text()).toContain('脚未踩在踏板上')
+    expect(prior.get('details').text()).toContain('骑行姿态2/20')
     view.unmount()
   })
 

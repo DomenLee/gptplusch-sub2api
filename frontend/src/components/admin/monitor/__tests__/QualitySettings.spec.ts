@@ -45,8 +45,9 @@ describe('quality group selection', () => {
     await boxes[1].setValue(true)
     expect(view.props('modelValue').group_ids).toEqual([9, 17])
     expect(view.find('[role="alert"]').exists()).toBe(false)
-    expect(view.find('select').exists()).toBe(false)
-    expect(view.text()).toContain('鹈鹕仅展示结果，不参与评分')
+    expect(view.get('select').element.value).toBe('0')
+    expect(view.get('select').element.disabled).toBe(true)
+    expect(view.text()).toContain('仅保留图片，不自动评分')
     await view.findAll('button')[1].trigger('click')
     expect(view.props('modelValue')).toEqual({ group_ids: [], judge_monitor_id: 0 })
     view.unmount()
@@ -67,7 +68,40 @@ describe('quality group selection', () => {
     await view.setProps({ modelValue: { group_ids: [], judge_monitor_id: 7 } })
     await view.get('input').setValue(true)
     expect(view.props('modelValue')).toEqual({ group_ids: [9], judge_monitor_id: 7 })
-    expect(view.find('select').exists()).toBe(false)
+    expect(view.get('select').element.value).toBe('0')
+    view.unmount()
+  })
+
+  it('only offers verified self-use monitors, fixes the model and preserves the legacy ID', async () => {
+    list.mockResolvedValue({ items: [
+      { id: 2, quality_group_id: 9, group_name: '专属自用', primary_model: 'gpt-6.3-astra' },
+      { id: 3, quality_group_id: 17, name: '评审', primary_model: 'other', pelican_judge_model: 'gpt-6.3-astra' },
+    ], total: 2 })
+    const view = panel([9], [groups[0], { ...groups[1], name: '专属自用' }])
+    await view.setProps({ modelValue: { group_ids: [9], judge_monitor_id: 7 } })
+    await flushPromises()
+    const select = view.get('select')
+    expect(select.findAll('option').map(o => o.element.value)).toEqual(['0', '3'])
+    expect(select.text()).toContain('专属自用 #17 · 评审 #3 · gpt-6.3-astra')
+    await select.setValue('3')
+    expect(view.props('modelValue')).toEqual({ group_ids: [9], judge_monitor_id: 7, pelican_judge_id: 3 })
+    expect(view.get('[role="alert"]').text()).toContain('Pro3X - 不降智 #9')
+    await view.findAll('input')[1].setValue(true)
+    expect(view.get('[role="alert"]').text()).toContain('专属自用 #17')
+    await select.setValue('0')
+    expect(view.props('modelValue').pelican_judge_id).toBe(0)
+    expect(view.find('[role="alert"]').exists()).toBe(false)
+    view.unmount()
+  })
+
+  it('identifies a missing evaluator without silently switching to a different binding', async () => {
+    list.mockResolvedValue({ items: [], total: 0 })
+    const view = panel([])
+    await view.setProps({ modelValue: { group_ids: [], judge_monitor_id: 0, pelican_judge_id: 53 } })
+    await flushPromises()
+    expect(view.get('[role="alert"]').text()).toContain('#53')
+    await view.get('select').setValue('0')
+    expect(view.props('modelValue').pelican_judge_id).toBe(0)
     view.unmount()
   })
 

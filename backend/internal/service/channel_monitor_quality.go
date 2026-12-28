@@ -46,6 +46,7 @@ type ChannelQuality struct {
 	Streak       map[string]int    `json:"streak,omitempty"`
 	Score        *float64          `json:"score,omitempty"`
 	HasImage     bool              `json:"has_image,omitempty"`
+	Review       *PelicanReview    `json:"pelican_review,omitempty"`
 	PNG          []byte            `json:"-"`
 }
 
@@ -68,13 +69,14 @@ type channelQualityProbe struct {
 	settings SettingRepository
 	request  func(context.Context, *ChannelMonitor, string) (string, int, error)
 	render   func(context.Context, string) ([]byte, error)
+	judge    func(context.Context, *ChannelMonitor, []byte) (string, int, error)
 }
 
 func newChannelQualityProbe(cache ChannelQualityCache, keys ChannelQualityBindings, settings SettingRepository) *channelQualityProbe {
 	if cache == nil || keys == nil || settings == nil {
 		return nil
 	}
-	return &channelQualityProbe{cache: cache, keys: keys, settings: settings, request: requestQuality, render: renderPelican}
+	return &channelQualityProbe{cache: cache, keys: keys, settings: settings, request: requestQuality, render: renderPelican, judge: judgePelican}
 }
 
 func (q *channelQualityProbe) matches(m *ChannelMonitor, c ChannelQualitySettings) bool {
@@ -132,14 +134,14 @@ func (q *channelQualityProbe) latestBatch(ctx context.Context, monitors []*Chann
 		if r.CheckedAt == nil || time.Since(*r.CheckedAt) > qualityInterval+5*time.Minute {
 			r = &ChannelQuality{GroupID: r.GroupID, Status: "stale", CheckedAt: r.CheckedAt}
 		}
-		view := r.withoutDrawingScore()
+		view := r.withoutLegacyDrawingScore()
 		out[ids[k]] = &view
 	}
 	return out
 }
 
 // 兼容已缓存的四项成绩，不改写历史，也不把缺少绘图评分当成抽检未完成。
-func (r ChannelQuality) withoutDrawingScore() ChannelQuality {
+func (r ChannelQuality) withoutLegacyDrawingScore() ChannelQuality {
 	if r.Scores == nil && r.Failures == nil {
 		return r
 	}
@@ -302,7 +304,7 @@ func (s *ChannelMonitorService) checkQuality(parent context.Context, now time.Ti
 			if !active() {
 				return
 			}
-			if e := q.run(ctx, t, now, active); e != nil {
+			if e := s.runQualitySample(ctx, t, now, active); e != nil {
 				errs <- e
 			}
 		})
@@ -312,7 +314,8 @@ func (s *ChannelMonitorService) checkQuality(parent context.Context, now time.Ti
 	return <-errs
 }
 
-func (q *channelQualityProbe) run(ctx context.Context, t qualityTarget, now time.Time, active func() bool) error {
+func (s *ChannelMonitorService) runQualitySample(ctx context.Context, t qualityTarget, now time.Time, active func() bool) error {
+	q := s.quality
 	slot := fmt.Sprintf("group:%d:%d", t.groupID, now.Truncate(qualityInterval).Unix())
 	claimed, err := q.cache.Claim(ctx, slot, 2*qualityInterval)
 	if err != nil || !claimed {
@@ -326,9 +329,13 @@ func (q *channelQualityProbe) run(ctx context.Context, t qualityTarget, now time
 	if !active() {
 		return nil
 	}
-	result.CheckedAt = &now
 	result.GroupID = t.groupID
 	result.DefaultGroup = t.defaultGroup
+	s.reviewPelican(ctx, &result, []int64{t.groupID}, t.monitor.PrimaryModel)
+	if !active() {
+		return nil
+	}
+	result.CheckedAt = &now
 	result.finish(previous)
 	return q.cache.Save(ctx, t.key, result, 24*time.Hour)
 }

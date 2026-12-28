@@ -19,7 +19,7 @@ import (
 type accountQualityPromptContextKey struct{}
 
 // AccountQualityResult is the account-scoped quality sample returned to admins.
-// The pelican drawing is kept in Recent and does not affect Score or Status.
+// Optional visual reviews contribute to Score but never change the sampling Status.
 type AccountQualityResult struct {
 	AccountID int64                 `json:"account_id"`
 	Model     string                `json:"model"`
@@ -64,8 +64,7 @@ func (s *AccountTestService) accountQualityTarget(ctx context.Context, accountID
 
 // RunAccountQuality executes the same four quality tasks against one concrete
 // account. AccountTestService keeps all provider-specific credentials and
-// protocol handling in one place, so no monitor API key or group scheduling is
-// involved.
+// protocol handling in one place. Only the optional review uses a separate monitor.
 func (s *AccountTestService) RunAccountQuality(ctx context.Context, accountID int64, modelID string) (*AccountQualityResult, error) {
 	account, model, err := s.accountQualityTarget(ctx, accountID, modelID)
 	if err != nil {
@@ -80,9 +79,17 @@ func (s *AccountTestService) RunAccountQuality(ctx context.Context, accountID in
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Minute)
 	defer cancel()
 	active := func() bool { return ctx.Err() == nil }
+	render := renderPelican
+	if s.qualityMonitor != nil && s.qualityMonitor.quality != nil {
+		render = s.qualityMonitor.quality.render
+	}
 	result := sampleQuality(ctx, func(ctx context.Context, prompt string) (string, int, error) {
 		return s.runAccountQualityRequest(ctx, accountID, model, prompt)
-	}, renderPelican, active)
+	}, render, active)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.qualityMonitor.reviewPelican(ctx, &result, account.GroupIDs, model, account.GetMappedModel(model))
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -132,7 +139,7 @@ func (s *AccountTestService) accountQualityResult(ctx context.Context, account *
 			continue
 		}
 		stamp := row.CheckedAt.Unix()
-		image := ChannelQualityImage{At: stamp, Failure: row.Failures["pelican"]}
+		image := ChannelQualityImage{At: stamp, Failure: row.Failures["pelican"], Review: row.Review}
 		if row.HasImage {
 			image.Image, err = s.qualityCache.Image(ctx, key, account.ID, stamp)
 			if err != nil || len(image.Image) == 0 {
@@ -141,7 +148,7 @@ func (s *AccountTestService) accountQualityResult(ctx context.Context, account *
 		}
 		recent = append(recent, image)
 	}
-	latest = latest.withoutDrawingScore()
+	latest = latest.withoutLegacyDrawingScore()
 	return &AccountQualityResult{AccountID: account.ID, Model: model, Quality: latest, Recent: recent}, nil
 }
 

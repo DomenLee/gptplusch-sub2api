@@ -156,8 +156,9 @@ type AccountTestService struct {
 	agentIdentityWS           agentIdentityWSConnectionInvalidator
 	// grokWSDialer is optional; realtime account tests use the default OpenAI-style
 	// WS dialer when nil (supports proxy + coder/websocket handshake).
-	grokWSDialer openAIWSClientDialer
-	qualityCache ChannelQualityCache
+	grokWSDialer   openAIWSClientDialer
+	qualityCache   ChannelQualityCache
+	qualityMonitor *ChannelMonitorService
 }
 
 func (s *AccountTestService) markConnectionTestError(ctx context.Context, account *Account, statusCode int, errorMsg string) {

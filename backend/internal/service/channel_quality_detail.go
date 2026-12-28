@@ -15,9 +15,10 @@ type ChannelQualityDetail struct {
 }
 
 type ChannelQualityImage struct {
-	At      int64  `json:"at"`
-	Image   []byte `json:"image,omitempty"`
-	Failure string `json:"failure,omitempty"`
+	At      int64          `json:"at"`
+	Image   []byte         `json:"image,omitempty"`
+	Failure string         `json:"failure,omitempty"`
+	Review  *PelicanReview `json:"pelican_review,omitempty"`
 }
 
 // 只有主动打开详情时才读图片，列表刷新以及 15/30 天可用率请求不附带图片。
@@ -66,7 +67,7 @@ func (s *ChannelMonitorService) QualityDetail(ctx context.Context, id, at int64)
 	})
 	d := &ChannelQualityDetail{History: rows, Recent: []ChannelQualityImage{}}
 	for i := range rows {
-		rows[i] = rows[i].withoutDrawingScore()
+		rows[i] = rows[i].withoutLegacyDrawingScore()
 		r := rows[i]
 		if r.CheckedAt == nil {
 			continue
@@ -76,7 +77,7 @@ func (s *ChannelMonitorService) QualityDetail(ctx context.Context, id, at int64)
 		if len(d.Recent) >= 3 && stamp != at {
 			continue
 		}
-		image := ChannelQualityImage{At: stamp, Failure: r.Failures["pelican"]}
+		image := ChannelQualityImage{At: stamp, Failure: r.Failures["pelican"], Review: r.Review}
 		if r.HasImage {
 			image.Image, err = q.cache.Image(ctx, key, r.GroupID, stamp)
 			if err != nil || len(image.Image) == 0 {

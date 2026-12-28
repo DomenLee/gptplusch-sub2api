@@ -102,7 +102,7 @@ func (r *ChannelQuality) finish(prev *ChannelQuality) {
 	r.summarize()
 }
 
-// 鹈鹕仅展示图片；其余三项按原 30:15:15 比例归一化为 50%、25%、25%。
+// 状态和复测只看三道客观题。开启评审的轮次必须四项齐全才给综合分，失败不按零分计算。
 func (r *ChannelQuality) summarize() {
 	r.Score = nil
 	r.Status = "passed"
@@ -125,11 +125,15 @@ func (r *ChannelQuality) summarize() {
 			confirmed++
 		}
 	}
-	if checked == 3 {
+	if checked != 3 {
+		r.Status = "incomplete"
+	} else if r.Review == nil {
 		score := float64(total) / 4
 		r.Score = &score
-	} else {
-		r.Status = "incomplete"
+	} else if r.Review.Score != nil && r.Review.Failure == "" {
+		// total = 2 * 糖果 + 逻辑 + 编程
+		score := float64(15*total+40*(*r.Review.Score)) / 100
+		r.Score = &score
 	}
 	switch {
 	case confirmed > 1:

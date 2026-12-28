@@ -26,7 +26,8 @@ func TestChannelQualityCache(t *testing.T) {
 		require.Equal(t, want, claimed)
 	}
 	now := time.Now().UTC()
-	result := service.ChannelQuality{Status: "passed", Passed: 3, CheckedAt: &now}
+	zero := 0
+	result := service.ChannelQuality{Status: "passed", Passed: 3, CheckedAt: &now, Review: &service.PelicanReview{Model: "gpt-6.3-astra", Score: &zero, Parts: []int{0, 0, 0, 0, 0}, Issues: []string{"pedals"}}}
 	require.NoError(t, cache.Save(ctx, "test", result, time.Hour))
 	got, err := cache.Load(ctx, "test")
 	require.NoError(t, err)
@@ -79,10 +80,11 @@ func TestChannelQualityDirectGroups(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = db.Close() })
-	mock.ExpectQuery(`(?s)WITH ORDINALITY.*k.deleted_at IS NULL.*k.expires_at.*k.quota_used.*g.deleted_at IS NULL.*g.auto_route_enabled = FALSE`).WithArgs(sqlmock.AnyArg(), service.StatusActive, service.PlatformOpenAI).WillReturnRows(sqlmock.NewRows([]string{"pos", "id", "name", "platform", "status"}).AddRow(1, 17, "Group", service.PlatformOpenAI, service.StatusActive))
+	mock.ExpectQuery(`(?s)WITH ORDINALITY.*k.deleted_at IS NULL.*k.expires_at.*k.quota_used.*g.deleted_at IS NULL.*g.auto_route_enabled = FALSE`).WithArgs(sqlmock.AnyArg(), service.StatusActive, service.PlatformOpenAI).WillReturnRows(sqlmock.NewRows([]string{"pos", "id", "name", "platform", "status", "is_exclusive"}).AddRow(1, 17, "Group", service.PlatformOpenAI, service.StatusActive, true))
 	groups, err := NewChannelQualityBindings(db).DirectGroups(context.Background(), []string{"missing", "sample"})
 	require.NoError(t, err)
 	require.Len(t, groups, 1)
 	require.Equal(t, int64(17), groups[1].ID)
+	require.True(t, groups[1].IsExclusive)
 	require.NoError(t, mock.ExpectationsWereMet())
 }
