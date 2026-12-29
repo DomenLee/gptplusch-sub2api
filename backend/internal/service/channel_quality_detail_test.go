@@ -127,8 +127,8 @@ func TestChannelQualityImageFailureAndLegacyScores(t *testing.T) {
 
 	cached.Scores["logic"] = 0
 	cached.Streak["logic"] = 3
-	require.Equal(t, "weak", cached.withoutDrawingScore().Status)
+	require.Equal(t, "weak", cached.withoutLegacyDrawingScore().Status)
 	cached.Scores["code"] = 0
 	cached.Streak["code"] = 3
-	require.Equal(t, "suspect", cached.withoutDrawingScore().Status)
+	require.Equal(t, "suspect", cached.withoutLegacyDrawingScore().Status)
 }

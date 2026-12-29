@@ -248,6 +248,7 @@
             <div v-for="item in qualityResult.recent" :key="item.at" class="overflow-hidden rounded-lg border border-purple-200 bg-white dark:border-purple-900/50 dark:bg-dark-700">
               <img v-if="item.image" :src="`data:image/png;base64,${item.image}`" :alt="t('channelStatus.quality.pelican')" class="h-24 w-full object-contain" />
               <div v-else role="alert" class="flex h-24 items-center justify-center p-1 text-xs text-amber-700 dark:text-amber-400">{{ item.failure ? t(`channelStatus.quality.${item.failure}`) : t('admin.accounts.qualityNoDrawing') }}</div>
+              <PelicanReview v-if="item.pelican_review && (!item.failure || item.failure !== item.pelican_review.failure)" :review="item.pelican_review" class="px-2 pb-2" />
             </div>
           </div>
           <div v-else class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.accounts.qualityNoDrawing') }}</div>
@@ -406,6 +407,7 @@ import { buildApiUrl } from '@/api/client'
 import { ADMIN_UI_REQUEST_HEADER } from '@/api/adminUIRequest'
 import { adminAPI } from '@/api/admin'
 import type { AccountQualityResult } from '@/api/admin/accounts'
+import PelicanReview from '@/components/user/monitor/PelicanReview.vue'
 import type { Account, ClaudeModel } from '@/types'
 
 const { t } = useI18n()
@@ -868,7 +870,7 @@ async function requestQuality(run: boolean) {
     const result = await request(account.id, selectedModelId.value, signal)
     if (signal.aborted) return
     qualityResult.value = result.quality.checked_at ? result : null
-    if (result.quality.failures && Object.keys(result.quality.failures).length) {
+    if (result.quality.pelican_review?.failure || Object.keys(result.quality.failures ?? {}).length) {
       qualityError.value = t('admin.accounts.qualityPartial', { name: account.name })
     }
   } catch {

@@ -25,7 +25,7 @@ func (b channelQualityBindings) DirectGroups(ctx context.Context, keys []string)
 		return out, nil
 	}
 	rows, err := b.db.QueryContext(ctx, `
-		SELECT input.pos - 1, g.id, g.name, g.platform, g.status
+		SELECT input.pos - 1, g.id, g.name, g.platform, g.status, g.is_exclusive
 		FROM unnest($1::text[]) WITH ORDINALITY AS input(value, pos)
 		JOIN api_keys k ON k.key = input.value
 		JOIN groups g ON g.id = k.group_id
@@ -41,7 +41,7 @@ func (b channelQualityBindings) DirectGroups(ctx context.Context, keys []string)
 	for rows.Next() {
 		var pos int
 		var g service.Group
-		if err := rows.Scan(&pos, &g.ID, &g.Name, &g.Platform, &g.Status); err != nil {
+		if err := rows.Scan(&pos, &g.ID, &g.Name, &g.Platform, &g.Status, &g.IsExclusive); err != nil {
 			return nil, err
 		}
 		out[pos] = &g

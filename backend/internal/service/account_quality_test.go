@@ -71,3 +71,34 @@ func TestAccountQualityRejectsUnsupportedTargets(t *testing.T) {
 		require.Error(t, err)
 	}
 }
+
+func TestAccountQualityPelicanReview(t *testing.T) {
+	monitor, _, _ := pelicanFixture(t)
+	account := &Account{ID: 9, Platform: PlatformOpenAI, Type: AccountTypeOAuth, Concurrency: 1, Credentials: map[string]any{"access_token": "test-token"}, GroupIDs: []int64{17}}
+	repo := &openAIAccountTestRepo{}
+	repo.accountsByID = map[int64]*Account{9: account}
+	upstream := &queuedHTTPUpstream{}
+	for range 4 {
+		upstream.responses = append(upstream.responses, newJSONResponse(http.StatusOK, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"[0,0,0]\"}\n\ndata: {\"type\":\"response.completed\"}\n\n"))
+	}
+	cache := &qualityHistoryStore{qualityStore: &qualityStore{}, images: map[int64][]byte{}}
+	svc := &AccountTestService{accountRepo: repo, httpUpstream: upstream, qualityCache: cache, qualityMonitor: monitor}
+	calls := 0
+	monitor.quality.judge = func(_ context.Context, m *ChannelMonitor, png []byte) (string, int, error) {
+		calls++
+		require.Len(t, upstream.requests, 4)
+		require.Equal(t, "gpt-6.3-astra", m.PrimaryModel)
+		require.Equal(t, []byte("png"), png)
+		return `{"parts":[17,16,19,17,16],"issues":[]}`, 200, nil
+	}
+	result, err := svc.RunAccountQuality(t.Context(), 9, "gpt-5.4")
+	require.NoError(t, err)
+	require.Equal(t, 85, *result.Quality.Review.Score)
+	cache.rows = []ChannelQuality{cache.result}
+	cache.images[cache.result.CheckedAt.Unix()] = cache.result.PNG
+	detail, err := svc.AccountQualityDetail(t.Context(), 9, "gpt-5.4")
+	require.NoError(t, err)
+	require.Len(t, detail.Recent, 1)
+	require.Equal(t, result.Quality.Review, detail.Recent[0].Review)
+	require.Equal(t, 1, calls)
+}

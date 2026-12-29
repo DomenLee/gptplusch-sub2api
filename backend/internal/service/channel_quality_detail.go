@@ -15,9 +15,11 @@ type ChannelQualityDetail struct {
 }
 
 type ChannelQualityImage struct {
-	At      int64  `json:"at"`
-	Image   []byte `json:"image,omitempty"`
-	Failure string `json:"failure,omitempty"`
+	Regenerating bool           `json:"regenerating,omitempty"`
+	At           int64          `json:"at"`
+	Image        []byte         `json:"image,omitempty"`
+	Failure      string         `json:"failure,omitempty"`
+	Review       *PelicanReview `json:"pelican_review,omitempty"`
 }
 
 // 只有主动打开详情时才读图片，列表刷新以及 15/30 天可用率请求不附带图片。
@@ -65,8 +67,24 @@ func (s *ChannelMonitorService) QualityDetail(ctx context.Context, id, at int64)
 		return b.CheckedAt.Compare(*a.CheckedAt)
 	})
 	d := &ChannelQualityDetail{History: rows, Recent: []ChannelQualityImage{}}
+	stamps := make([]int64, 0, len(rows))
+	for _, row := range rows {
+		if row.CheckedAt != nil {
+			stamps = append(stamps, row.CheckedAt.Unix())
+		}
+	}
+	var generating map[int64]bool
+	if state, ok := q.cache.(ChannelQualityGenerationStore); ok {
+		generating, err = state.Generating(ctx, key, latest.GroupID, stamps)
+		if err != nil {
+			return failed
+		}
+	}
 	for i := range rows {
-		rows[i] = rows[i].withoutDrawingScore()
+		rows[i] = rows[i].withoutLegacyDrawingScore()
+		if rows[i].CheckedAt != nil {
+			rows[i].Regenerating = generating[rows[i].CheckedAt.Unix()]
+		}
 		r := rows[i]
 		if r.CheckedAt == nil {
 			continue
@@ -76,8 +94,8 @@ func (s *ChannelMonitorService) QualityDetail(ctx context.Context, id, at int64)
 		if len(d.Recent) >= 3 && stamp != at {
 			continue
 		}
-		image := ChannelQualityImage{At: stamp, Failure: r.Failures["pelican"]}
-		if r.HasImage {
+		image := ChannelQualityImage{At: stamp, Failure: r.Failures["pelican"], Review: r.Review, Regenerating: r.Regenerating}
+		if r.HasImage && !r.Regenerating {
 			image.Image, err = q.cache.Image(ctx, key, r.GroupID, stamp)
 			if err != nil || len(image.Image) == 0 {
 				image.Failure = "imageLoad"

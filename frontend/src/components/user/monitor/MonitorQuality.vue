@@ -27,7 +27,15 @@
           </strong>
         </div>
       </div>
-      <p v-if="fresh && (quality.scores || quality.failures)" class="mt-2">
+      <p v-if="fresh && quality.pelican_review" class="mt-2">
+        <strong v-if="quality.pelican_review.score != null" class="tabular-nums text-gray-800 dark:text-gray-200">
+          {{ t('channelStatus.quality.imageScore', { score: quality.pelican_review.score }) }}
+        </strong>
+        <span v-else role="alert" class="text-amber-700 dark:text-amber-400">
+          {{ t('channelStatus.quality.noScore') }} · {{ t(`channelStatus.quality.${quality.pelican_review.failure || 'reviewer'}`) }}
+        </span>
+      </p>
+      <p v-else-if="fresh && (quality.scores || quality.failures)" class="mt-2">
         {{ t('channelStatus.quality.drawingOnly') }}
         <span v-if="quality.failures?.pelican" class="text-amber-700 dark:text-amber-400">
           · {{ t(`channelStatus.quality.${quality.failures.pelican}`) }}
@@ -57,10 +65,11 @@ const { t } = useI18n()
 const now = useNow({ interval: 60_000 })
 const status = computed(() => {
   const { checked_at, status } = props.quality
-  if (checked_at && now.value.getTime() - Date.parse(checked_at) > 35 * 60_000) return 'stale'
+  if (props.quality.regenerating) return 'regenerating'
+  if (checked_at && now.value.getTime() - Date.parse(checked_at) > 65 * 60_000) return 'stale'
   return status
 })
-const fresh = computed(() => status.value !== 'stale')
+const fresh = computed(() => status.value !== 'stale' && status.value !== 'regenerating')
 const tone = computed(() => {
   if (status.value === 'passed') return 'text-emerald-700 dark:text-emerald-400'
   if (status.value === 'suspect') return 'text-red-700 dark:text-red-400'

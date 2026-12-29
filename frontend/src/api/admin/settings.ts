@@ -428,6 +428,7 @@ export function deriveWeChatConnectStoredMode(
 export interface ChannelQualitySettings {
   group_ids: number[] | null;
   judge_monitor_id: number;
+  pelican_judge_id?: number;
 }
 
 export interface SystemSettings {

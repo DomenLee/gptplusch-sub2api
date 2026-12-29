@@ -77,6 +77,7 @@ export interface ChannelMonitor {
   extra_models: string[]
   group_name: string
   quality_group_id?: number
+  pelican_judge_model?: string
   enabled: boolean
   interval_seconds: number
   /** 每次调度在 interval 基础上 ± [0, jitter] 的随机偏移（秒），0 = 固定间隔 */
@@ -331,6 +332,15 @@ export async function del(id: number): Promise<void> {
  */
 export async function runNow(id: number): Promise<RunNowResponse> {
   const { data } = await apiClient.post<RunNowResponse>(`/admin/channel-monitors/${id}/run`)
+  return data
+}
+
+export async function regeneratePelican(id: number, at: number, signal?: AbortSignal) {
+  const { data } = await apiClient.post<import('../channelMonitor').QualityImage>(
+    `/admin/channel-monitors/${id}/quality/regenerate`,
+    { at },
+    { signal, timeout: 120_000 }
+  )
   return data
 }
 

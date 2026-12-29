@@ -44,6 +44,8 @@ describe('channel quality sample', () => {
     expect(card.text()).toContain('3/3')
     expect(card.get('time').attributes('datetime')).toBe(checked_at)
     await vi.advanceTimersByTimeAsync(36 * 60_000)
+    expect(card.text()).toContain('3/3')
+    await vi.advanceTimersByTimeAsync(30 * 60_000)
     expect(card.text()).toContain('已过期')
     expect(card.text()).not.toContain('3/3')
     card.unmount()
@@ -63,6 +65,19 @@ describe('channel quality sample', () => {
 })
 
 describe('quality scores and unscored drawings', () => {
+  it('shows the reviewed score, including zero, without changing the sampling status', async () => {
+    const quality = { status: 'passed' as const, passed: 3, checked_at: new Date().toISOString(), scores: { candy: 100, logic: 100, code: 100 } }
+    const card = mountCard({ ...quality, score: 60, pelican_review: { score: 0 } })
+    expect(card.text()).toContain('鹈鹕 0/100 · 权重 40%')
+    expect(card.text()).toContain('60.0/100')
+    expect(card.text()).not.toContain('不参与评分')
+    await card.setProps({ item: { ...item, quality: { ...quality, pelican_review: { failure: 'timeout' } } } })
+    expect(card.text()).toContain('实测正常')
+    expect(card.get('[role="alert"]').text()).toContain('请求超时')
+    expect(card.text()).not.toContain('/100')
+    card.unmount()
+  })
+
   it('shows three scores and a separate drawing result without affecting the aggregate', async () => {
     const checked_at = new Date().toISOString()
     const scores = { candy: 100, logic: 100, code: 100 }
@@ -115,6 +130,23 @@ describe('recent pelican results', () => {
     view.unmount()
   })
 
+  it('pairs scores and contact issues with the right image, even for older samples', async () => {
+    const review = { score: 50, model: 'gpt-6.3-astra', parts: [8, 8, 2, 14, 18], issues: ['saddle', 'pedals'] }
+    const rows = [{ ...history![0], score: 80, pelican_review: review }]
+    vi.spyOn(api, 'status').mockResolvedValue({ ...item, models: [], quality: { history: rows, sample_at: 1800, image: 'older' } })
+    const view = mountHistory({ recent: [{ ...recent[0], pelican_review: { score: 85 } }], history: rows })
+    expect(view.get('figure').text()).toContain('85/100')
+    expect(view.get('tbody').text()).toContain('80.0')
+    await view.get('button').trigger('click')
+    await flushPromises()
+    const prior = view.findAll('figure')[1]
+    expect(prior.text()).toContain('50/100')
+    expect(prior.text()).toContain('gpt-6.3-astra')
+    expect(prior.text()).toContain('脚未踩在踏板上')
+    expect(prior.get('details').text()).toContain('骑行姿态2/20')
+    view.unmount()
+  })
+
   it('keeps the recent three visible while loading an older historical image', async () => {
     const fetch = vi.spyOn(api, 'status').mockResolvedValue({ ...item, models: [], quality: { history, recent, sample_at: 1800, image: 'older' } })
     const view = mountHistory({ recent, history })
@@ -160,5 +192,112 @@ describe('recent pelican results', () => {
     await view.setProps({ id: 6, detail: { recent: [], history: [] } })
     expect(view.find('img').exists()).toBe(false)
     view.unmount()
+  })
+})
+
+const auth = vi.hoisted(() => ({ isAdmin: false }))
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
+vi.mock('@/api/admin/channelMonitor', () => ({ regeneratePelican: vi.fn() }))
+import { regeneratePelican } from '@/api/admin/channelMonitor'
+
+describe('admin history regeneration', () => {
+  afterEach(() => { auth.isAdmin = false })
+
+  it('hides regeneration from ordinary users', () => {
+    const view = mountHistory({ recent, history })
+    expect(view.text()).not.toContain('重新生成')
+    view.unmount()
+  })
+
+  it('regenerates the selected failed round and refreshes the image and score', async () => {
+    auth.isAdmin = true
+    vi.mocked(regeneratePelican).mockResolvedValue({ at: 1800, image: 'regenerated' })
+    vi.spyOn(api, 'status').mockResolvedValue({ ...item, models: [], quality: { recent, history, sample_at: 1800, image: 'regenerated' } })
+    const view = mountHistory({ recent: [], history: [{ ...history![0], has_image: false, failures: { pelican: 'render' } }] })
+    await view.get('tbody button').trigger('click')
+    await flushPromises()
+    expect(regeneratePelican).toHaveBeenCalledWith(5, 1800, expect.any(AbortSignal))
+    expect(view.get('[role="status"]').text()).toContain('Pro3x')
+    expect(view.get('[role="status"]').text()).toContain('图片已更新')
+    expect(view.findAll('img').at(-1)?.attributes('src')).toContain('regenerated')
+    view.unmount()
+  })
+
+  it('keeps old images and displays a contextual error on failure', async () => {
+    auth.isAdmin = true
+    vi.mocked(regeneratePelican).mockRejectedValue(new Error('failed'))
+    const view = mountHistory({ recent, history })
+    await view.get('figure button').trigger('click')
+    await flushPromises()
+    expect(view.get('[role="alert"]').text()).toContain('Pro3x')
+    expect(view.get('[role="alert"]').text()).toContain('两分钟后重试')
+    expect(view.get('img').attributes('src')).toContain('newest')
+    view.unmount()
+  })
+
+  it('prevents duplicate requests and cancels on closing', async () => {
+    auth.isAdmin = true
+    vi.mocked(regeneratePelican).mockClear().mockImplementation(() => new Promise(() => {}))
+    const view = mountHistory({ recent, history })
+    await view.get('figure button').trigger('click')
+    await view.get('figure button').trigger('click')
+    expect(regeneratePelican).toHaveBeenCalledTimes(1)
+    const signal = vi.mocked(regeneratePelican).mock.calls[0][2]
+    expect(signal?.aborted).toBe(false)
+    view.unmount()
+    expect(signal?.aborted).toBe(true)
+  })
+})
+
+describe('shared generation state', () => {
+  it('shows shared progress to ordinary viewers and refreshes the new image', async () => {
+    vi.useFakeTimers()
+    const rows = [{ ...history![0], checked_at: new Date(7200000).toISOString(), regenerating: true }]
+    const fetch = vi.spyOn(api, 'syncQuality')
+      .mockResolvedValueOnce({ quality: { history: rows, recent: [{ at: 7200, regenerating: true }] } })
+      .mockResolvedValueOnce({ quality: { history: [{ ...rows[0], regenerating: false }], recent: [{ at: 7200, image: 'shared-new' }] } })
+    const view = mountHistory({ recent, history })
+    await vi.advanceTimersByTimeAsync(3000)
+    await flushPromises()
+    expect(view.text()).toContain('生成中')
+    expect(view.get('figure').find('img').exists()).toBe(false)
+    expect(view.find('figure button').exists()).toBe(false)
+    await vi.advanceTimersByTimeAsync(3000)
+    await flushPromises()
+    expect(view.text()).not.toContain('生成中')
+    expect(view.get('img').attributes('src')).toContain('shared-new')
+    view.unmount()
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows shared progress on the channel card', () => {
+    const view = mountCard({ status: 'passed', passed: 3, score: 100, regenerating: true, checked_at: new Date().toISOString() })
+    expect(view.text()).toContain('生成中')
+    expect(view.text()).not.toContain('100.0/100')
+    view.unmount()
+  })
+
+  it('disables the same round for another administrator', () => {
+    auth.isAdmin = true
+    const view = mountHistory({ history: [{ ...history![0], regenerating: true }], recent: [{ at: 1800, regenerating: true }] })
+    expect(view.get('figure button').attributes('disabled')).toBeDefined()
+    expect(view.get('figure button').text()).toContain('生成中')
+    view.unmount()
+    auth.isAdmin = false
+  })
+
+  it('reports sync failures and aborts an in-flight poll on unmount', async () => {
+    vi.useFakeTimers()
+    const fetch = vi.spyOn(api, 'syncQuality').mockRejectedValueOnce(new Error('network'))
+      .mockImplementationOnce(() => new Promise(() => {}))
+    const view = mountHistory({ recent, history })
+    await vi.advanceTimersByTimeAsync(3000)
+    await flushPromises()
+    expect(view.get('[role="alert"]').text()).toContain('Pro3x：生成状态同步失败')
+    await vi.advanceTimersByTimeAsync(3000)
+    const signal = fetch.mock.calls[1][2]
+    view.unmount()
+    expect(signal?.aborted).toBe(true)
   })
 })

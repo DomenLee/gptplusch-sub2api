@@ -25,7 +25,17 @@ export const qualityTasks = ['candy', 'pelican', 'logic', 'code'] as const
 export const qualityScoredTasks = ['candy', 'logic', 'code'] as const
 export type QualityTask = typeof qualityTasks[number]
 
+export interface PelicanReview {
+  model?: string
+  score?: number
+  parts?: number[]
+  issues?: string[]
+  failure?: string
+}
+
 export interface ChannelQuality {
+  regenerating?: boolean
+  pelican_review?: PelicanReview
   group_id?: number
   score?: number
   scores?: Partial<Record<QualityTask, number>>
@@ -80,6 +90,8 @@ export interface QualityDetail {
 }
 
 export interface QualityImage {
+  regenerating?: boolean
+  pelican_review?: PelicanReview
   at: number
   image?: string
   failure?: string
@@ -121,3 +133,12 @@ export const channelMonitorUserAPI = {
 }
 
 export default channelMonitorUserAPI
+
+/** Sync only quality state and images, without recomputing availability windows. */
+export async function syncQuality(id: number, sample: number, signal?: AbortSignal): Promise<{ quality?: QualityDetail }> {
+  const { data } = await apiClient.get<{ quality?: QualityDetail }>(`/channel-monitors/${id}/status`, {
+    params: { quality: 'sync', sample },
+    signal,
+  })
+  return data
+}

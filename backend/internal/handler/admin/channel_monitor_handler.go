@@ -86,6 +86,7 @@ type channelMonitorUpdateRequest struct {
 }
 
 type channelMonitorResponse struct {
+	PelicanJudgeModel   string                               `json:"pelican_judge_model,omitempty"`
 	QualityGroupID      int64                                `json:"quality_group_id,omitempty"`
 	ID                  int64                                `json:"id"`
 	Name                string                               `json:"name"`
@@ -282,6 +283,7 @@ func (h *ChannelMonitorHandler) List(c *gin.Context) {
 		row := buildListItemResponse(m, summaries[m.ID])
 		if g := groups[m.ID]; g != nil {
 			row.QualityGroupID = g.ID
+			row.PelicanJudgeModel = service.PelicanJudgeModel(g)
 		}
 		out = append(out, row)
 	}
@@ -500,6 +502,27 @@ func (h *ChannelMonitorHandler) Run(c *gin.Context) {
 		out = append(out, checkResultToResponse(r))
 	}
 	response.Success(c, gin.H{"results": out})
+}
+
+// RegeneratePelican POST /api/v1/admin/channel-monitors/:id/quality/regenerate
+func (h *ChannelMonitorHandler) RegeneratePelican(c *gin.Context) {
+	id, ok := ParseChannelMonitorID(c)
+	if !ok {
+		return
+	}
+	var req struct {
+		At int64 `json:"at" binding:"required,gt=0"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.ErrorFrom(c, infraerrors.BadRequest("VALIDATION_ERROR", "请选择有效的历史轮次"))
+		return
+	}
+	result, err := h.monitorService.RegeneratePelican(c.Request.Context(), id, req.At)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, result)
 }
 
 // History GET /api/v1/admin/channel-monitors/:id/history

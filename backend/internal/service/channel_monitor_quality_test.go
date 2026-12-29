@@ -131,7 +131,7 @@ func TestChannelQualitySchedule(t *testing.T) {
 		go svc.runQualityLoop(ctx)
 		synctest.Wait()
 		require.Equal(t, "pending", svc.quality.latest(ctx, &store.monitor).Status)
-		time.Sleep(29 * time.Minute)
+		time.Sleep(59 * time.Minute)
 		synctest.Wait()
 		require.Zero(t, calls)
 		time.Sleep(time.Minute)
@@ -140,12 +140,12 @@ func TestChannelQualitySchedule(t *testing.T) {
 		require.Equal(t, "rechecking", svc.quality.latest(ctx, &store.monitor).Status)
 		require.NoError(t, svc.checkQuality(ctx, time.Now()))
 		require.Equal(t, 4, calls)
-		time.Sleep(30 * time.Minute)
+		time.Sleep(time.Hour)
 		synctest.Wait()
 		require.Equal(t, 8, calls)
 		cancel()
 		synctest.Wait()
-		time.Sleep(36 * time.Minute)
+		time.Sleep(66 * time.Minute)
 		synctest.Wait()
 		require.Equal(t, 8, calls)
 		require.Equal(t, "stale", svc.quality.latest(context.Background(), &store.monitor).Status)
@@ -229,6 +229,18 @@ func TestChannelQualityAdapters(t *testing.T) {
 				field = "max_output_tokens"
 			}
 			require.EqualValues(t, 12288, h.lastBody[field])
+			m.PrimaryModel = "gpt-6.3-astra"
+			_, code, err = judgePelican(t.Context(), m, []byte("png"))
+			require.NoError(t, err)
+			require.Equal(t, 200, code)
+			require.Equal(t, "gpt-6.3-astra", h.lastBody["model"])
+			require.Equal(t, tc.path, h.lastPath)
+			const pngURL = "data:image/png;base64,cG5n"
+			if tc.mode == MonitorAPIModeResponses {
+				require.Equal(t, []any{map[string]any{"role": "user", "content": []any{map[string]any{"type": "input_text", "text": pelicanRubric}, map[string]any{"type": "input_image", "image_url": pngURL}}}}, h.lastBody["input"])
+			} else {
+				require.Equal(t, []any{map[string]any{"role": "user", "content": []any{map[string]any{"type": "text", "text": pelicanRubric}, map[string]any{"type": "image_url", "image_url": map[string]any{"url": pngURL}}}}}, h.lastBody["messages"])
+			}
 		})
 	}
 }
@@ -323,7 +335,7 @@ func TestChannelQualitySuite(t *testing.T) {
 	}
 	var prev *ChannelQuality
 	for i, status := range []string{"passed", "passed", "passed", "rechecking", "rechecking", "weak", "passed"} {
-		at := time.Unix(int64(i)*1800, 0)
+		at := time.Unix(int64(i)*int64(qualityInterval/time.Second), 0)
 		r := &ChannelQuality{CheckedAt: &at, GroupID: 9, Scores: map[string]int{"candy": 100, "pelican": 35, "logic": 100, "code": 90}}
 		if i < 3 {
 			r.Scores["code"] = 100

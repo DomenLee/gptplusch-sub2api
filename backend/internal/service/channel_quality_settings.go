@@ -16,11 +16,12 @@ const SettingKeyChannelQuality = "channel_monitor_quality"
 type ChannelQualitySettings struct {
 	legacyMonitorID int64   // 仅未保存过后台配置时兼容旧版指定的监控
 	GroupIDs        []int64 `json:"group_ids"`
-	JudgeMonitorID  int64   `json:"judge_monitor_id"` // 仅兼容旧配置及历史缓存键，不再发起评审
+	JudgeMonitorID  int64   `json:"judge_monitor_id"`           // 仅兼容旧配置及历史缓存键
+	PelicanJudgeID  int64   `json:"pelican_judge_id,omitempty"` // 独立开关，避免旧配置自动产生评审费用
 }
 
 func (c ChannelQualitySettings) Validate() error {
-	if c.JudgeMonitorID < 0 || len(c.GroupIDs) > 32 {
+	if c.JudgeMonitorID < 0 || c.PelicanJudgeID < 0 || len(c.GroupIDs) > 32 {
 		return errors.New("choose at most 32 quality groups and a valid judge monitor")
 	}
 	seen := map[int64]bool{}
@@ -54,13 +55,17 @@ func parseChannelQualitySettings(raw string) ChannelQualitySettings {
 	return c
 }
 
-func defaultQualityGroup(groupName string) bool {
-	name := strings.Map(func(r rune) rune {
+func qualityGroupName(groupName string) string {
+	return strings.Map(func(r rune) rune {
 		if unicode.IsSpace(r) || strings.ContainsRune("-_·/()（）【】[]", r) {
 			return -1
 		}
 		return unicode.ToLower(r)
 	}, groupName)
+}
+
+func defaultQualityGroup(groupName string) bool {
+	name := qualityGroupName(groupName)
 	return name == "pro3x不降智" || name == "不降智ultrafastpro3x"
 }
 

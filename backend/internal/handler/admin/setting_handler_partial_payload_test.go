@@ -208,7 +208,7 @@ func TestUpdateSettingsSubscriptionEnabledIsWritableAndKeptWhenOmitted(t *testin
 func TestChannelQualitySettingsPersistSelection(t *testing.T) {
 	h, repo := newStepUpSwitchTestHandler(t, nil)
 	for _, ids := range [][]int64{{9, 17}, {}, nil} {
-		payload := service.ChannelQualitySettings{GroupIDs: ids, JudgeMonitorID: 5}
+		payload := service.ChannelQualitySettings{GroupIDs: ids, JudgeMonitorID: 5, PelicanJudgeID: 8}
 		for _, body := range []map[string]any{{service.SettingKeyChannelQuality: payload}, {"site_name": "Gateway"}} {
 			rec := doUpdateSettings(t, h, body, nil)
 			require.Equal(t, http.StatusOK, rec.Code)
