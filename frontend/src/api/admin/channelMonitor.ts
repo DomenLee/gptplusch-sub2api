@@ -335,6 +335,15 @@ export async function runNow(id: number): Promise<RunNowResponse> {
   return data
 }
 
+export async function regeneratePelican(id: number, at: number, signal?: AbortSignal) {
+  const { data } = await apiClient.post<import('../channelMonitor').QualityImage>(
+    `/admin/channel-monitors/${id}/quality/regenerate`,
+    { at },
+    { signal, timeout: 120_000 }
+  )
+  return data
+}
+
 /**
  * List historical check results for a monitor.
  */

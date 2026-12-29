@@ -114,3 +114,89 @@ func (c *channelQualityCache) History(ctx context.Context, key string, group int
 func (c *channelQualityCache) Image(ctx context.Context, key string, group, at int64) ([]byte, error) {
 	return c.db.Get(ctx, qualityImageKey(key, group, at)).Bytes()
 }
+
+func qualityGeneratingKey(key string, group, at int64) string {
+	return fmt.Sprintf("channel_quality:generating:%s:%d:%d", key, group, at)
+}
+
+func (c *channelQualityCache) SetGenerating(ctx context.Context, key string, group, at int64, active bool) error {
+	name := qualityGeneratingKey(key, group, at)
+	if !active {
+		return c.db.Del(ctx, name).Err()
+	}
+	// The request budget is 110s; a crash cannot leave a permanent loading state.
+	return c.db.Set(ctx, name, "1", 2*time.Minute).Err()
+}
+
+func (c *channelQualityCache) Generating(ctx context.Context, key string, group int64, stamps []int64) (map[int64]bool, error) {
+	out := make(map[int64]bool)
+	if len(stamps) == 0 {
+		return out, nil
+	}
+	names := make([]string, len(stamps))
+	for i, at := range stamps {
+		names[i] = qualityGeneratingKey(key, group, at)
+	}
+	values, err := c.db.MGet(ctx, names...).Result()
+	if err != nil {
+		return nil, err
+	}
+	for i, value := range values {
+		out[stamps[i]] = value == "1"
+	}
+	return out, nil
+}
+
+func (c *channelQualityCache) ReplaceImage(ctx context.Context, key string, result service.ChannelQuality) error {
+	if result.CheckedAt == nil || len(result.PNG) == 0 {
+		return service.ErrQualitySampleExpired
+	}
+	history := qualityHistoryKey(key, result.GroupID)
+	latest := "channel_quality:latest:" + key
+	data, err := json.Marshal(cachedQuality{result, result.DefaultGroup})
+	if err != nil {
+		return err
+	}
+	for attempt := 0; attempt < 3; attempt++ {
+		err = c.db.Watch(ctx, func(tx *redis.Tx) error {
+			rows, err := tx.LRange(ctx, history, 0, 47).Result()
+			if err != nil {
+				return err
+			}
+			index := -1
+			for i, raw := range rows {
+				row, err := decodeQuality([]byte(raw))
+				if err == nil && row.GroupID == result.GroupID && row.CheckedAt != nil && row.CheckedAt.Equal(*result.CheckedAt) {
+					index = i
+					break
+				}
+			}
+			ttl, err := tx.PTTL(ctx, history).Result()
+			if err != nil {
+				return err
+			}
+			if index < 0 || ttl <= 0 || time.Since(*result.CheckedAt) >= 24*time.Hour {
+				return service.ErrQualitySampleExpired
+			}
+			raw, err := tx.Get(ctx, latest).Bytes()
+			if err != nil && !errors.Is(err, redis.Nil) {
+				return err
+			}
+			current, _ := decodeQuality(raw)
+			updateLatest := current != nil && current.GroupID == result.GroupID && current.CheckedAt != nil && current.CheckedAt.Equal(*result.CheckedAt)
+			_, err = tx.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
+				pipe.LSet(ctx, history, int64(index), data)
+				pipe.Set(ctx, qualityImageKey(key, result.GroupID, result.CheckedAt.Unix()), result.PNG, min(ttl, 24*time.Hour-time.Since(*result.CheckedAt)))
+				if updateLatest {
+					pipe.SetArgs(ctx, latest, data, redis.SetArgs{KeepTTL: true})
+				}
+				return nil
+			})
+			return err
+		}, history, latest)
+		if !errors.Is(err, redis.TxFailedErr) {
+			return err
+		}
+	}
+	return err
+}

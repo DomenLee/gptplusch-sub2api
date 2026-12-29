@@ -65,10 +65,11 @@ const { t } = useI18n()
 const now = useNow({ interval: 60_000 })
 const status = computed(() => {
   const { checked_at, status } = props.quality
-  if (checked_at && now.value.getTime() - Date.parse(checked_at) > 35 * 60_000) return 'stale'
+  if (props.quality.regenerating) return 'regenerating'
+  if (checked_at && now.value.getTime() - Date.parse(checked_at) > 65 * 60_000) return 'stale'
   return status
 })
-const fresh = computed(() => status.value !== 'stale')
+const fresh = computed(() => status.value !== 'stale' && status.value !== 'regenerating')
 const tone = computed(() => {
   if (status.value === 'passed') return 'text-emerald-700 dark:text-emerald-400'
   if (status.value === 'suspect') return 'text-red-700 dark:text-red-400'

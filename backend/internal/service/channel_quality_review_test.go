@@ -37,7 +37,7 @@ func TestPelicanReviewScoring(t *testing.T) {
 	}
 	var prev *ChannelQuality
 	for i, want := range []string{"rechecking", "rechecking", "weak"} {
-		at := time.Unix(int64(i)*1800, 0)
+		at := time.Unix(int64(i)*int64(qualityInterval/time.Second), 0)
 		row := &ChannelQuality{GroupID: 9, CheckedAt: &at, Scores: map[string]int{"candy": 100, "logic": 100, "code": 0}, Review: &PelicanReview{Failure: "timeout"}}
 		row.finish(prev)
 		require.Equal(t, want, row.Status)

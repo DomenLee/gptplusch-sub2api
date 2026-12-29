@@ -15,9 +15,9 @@ import (
 	"time"
 )
 
-const qualityInterval = 30 * time.Minute
+const qualityInterval = time.Hour
 
-// 整点、半点运行，独立于普通探活频率和页面访问。停止时由 runner 取消并等待。
+// 每小时整点运行，独立于普通探活频率和页面访问。停止时由 runner 取消并等待。
 func (s *ChannelMonitorService) runQualityLoop(ctx context.Context) {
 	for ctx.Err() == nil {
 		next := time.Now().Truncate(qualityInterval).Add(qualityInterval)
@@ -36,6 +36,7 @@ func (s *ChannelMonitorService) runQualityLoop(ctx context.Context) {
 
 // 图片单独存储，列表和历史摘要只包含评分。
 type ChannelQuality struct {
+	Regenerating bool              `json:"regenerating,omitempty"`
 	DefaultGroup bool              `json:"-"`
 	GroupID      int64             `json:"group_id"`
 	Status       string            `json:"status"`
@@ -135,6 +136,12 @@ func (q *channelQualityProbe) latestBatch(ctx context.Context, monitors []*Chann
 			r = &ChannelQuality{GroupID: r.GroupID, Status: "stale", CheckedAt: r.CheckedAt}
 		}
 		view := r.withoutLegacyDrawingScore()
+		if state, ok := q.cache.(ChannelQualityGenerationStore); ok && r.CheckedAt != nil {
+			generating, err := state.Generating(ctx, k, r.GroupID, []int64{r.CheckedAt.Unix()})
+			if err == nil {
+				view.Regenerating = generating[r.CheckedAt.Unix()]
+			}
+		}
 		out[ids[k]] = &view
 	}
 	return out

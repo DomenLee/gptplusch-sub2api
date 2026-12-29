@@ -190,6 +190,16 @@ func (h *ChannelMonitorUserHandler) GetStatus(c *gin.Context) {
 	if !ok {
 		return
 	}
+	// Lightweight quality polling does not recalculate availability windows.
+	if c.Query("quality") == "sync" {
+		at, err := strconv.ParseInt(c.DefaultQuery("sample", "0"), 10, 64)
+		if err != nil || at < 0 {
+			response.BadRequest(c, "invalid sample timestamp")
+			return
+		}
+		response.Success(c, gin.H{"quality": h.monitorService.QualityDetail(c.Request.Context(), id, at)})
+		return
+	}
 	detail, err := h.monitorService.GetUserDetail(c.Request.Context(), id)
 	if err != nil {
 		response.ErrorFrom(c, err)

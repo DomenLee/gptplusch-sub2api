@@ -599,7 +599,16 @@ export default {
   // Channel Status (user-facing read-only view)
   channelStatus: {
     quality: {
-      settings: '模型质量抽检 · 每 30 分钟',
+      syncFailed: '{name}：生成状态同步失败，正在自动重试；也可关闭并重新打开详情。',
+      regenerate: '重新生成',
+      regenerating: '生成中…',
+      regenerateHint: '管理员可重新生成指定轮次的鹈鹕；将使用该渠道额度，并按当前设置重新评分。成功后替换该轮图片，保留测试时间和其他三项成绩。',
+      regenerateRunning: '{name} · {time}：正在重新生成，请稍候。',
+      regenerateDone: '{name} · {time}：图片已更新。',
+      regenerateError: '{name} · {time}：重新生成未完成，请两分钟后重试；可刷新详情核对结果。',
+      regenerateRefresh: '{name} · {time}：图片已生成，成绩刷新失败，请关闭并重新打开详情。',
+
+      settings: '模型质量抽检 · 每 1 小时',
       setup: '默认仅选「Pro3x 不降智」，最多 32 组。每组需有启用的本站 OpenAI 探活监控，Key 直绑该组；同组使用 ID 最小的有效监控。每轮每组发起 4 次测试请求。',
       selected: '已选 {count} 组',
       reset: '恢复默认',
@@ -625,7 +634,7 @@ export default {
       noBinding: '{names} 没有可用监控。请检查本站 API 地址，启用 OpenAI 探活监控并绑定对应分组的有效 Key，然后刷新。',
       loadGroups: '抽检分组列表加载失败，请刷新后重试。',
       loadKeys: '分组质量加载失败，请重新打开分组选择器。',
-      label: '模型质量 · 每 30 分钟',
+      label: '模型质量 · 每 1 小时',
       passed: '实测正常',
       incomplete: '抽检未完成',
       rechecking: '等待复测',

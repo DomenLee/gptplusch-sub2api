@@ -504,6 +504,27 @@ func (h *ChannelMonitorHandler) Run(c *gin.Context) {
 	response.Success(c, gin.H{"results": out})
 }
 
+// RegeneratePelican POST /api/v1/admin/channel-monitors/:id/quality/regenerate
+func (h *ChannelMonitorHandler) RegeneratePelican(c *gin.Context) {
+	id, ok := ParseChannelMonitorID(c)
+	if !ok {
+		return
+	}
+	var req struct {
+		At int64 `json:"at" binding:"required,gt=0"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.ErrorFrom(c, infraerrors.BadRequest("VALIDATION_ERROR", "请选择有效的历史轮次"))
+		return
+	}
+	result, err := h.monitorService.RegeneratePelican(c.Request.Context(), id, req.At)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, result)
+}
+
 // History GET /api/v1/admin/channel-monitors/:id/history
 func (h *ChannelMonitorHandler) History(c *gin.Context) {
 	id, ok := ParseChannelMonitorID(c)

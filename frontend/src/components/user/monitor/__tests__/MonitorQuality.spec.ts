@@ -44,6 +44,8 @@ describe('channel quality sample', () => {
     expect(card.text()).toContain('3/3')
     expect(card.get('time').attributes('datetime')).toBe(checked_at)
     await vi.advanceTimersByTimeAsync(36 * 60_000)
+    expect(card.text()).toContain('3/3')
+    await vi.advanceTimersByTimeAsync(30 * 60_000)
     expect(card.text()).toContain('已过期')
     expect(card.text()).not.toContain('3/3')
     card.unmount()
@@ -190,5 +192,112 @@ describe('recent pelican results', () => {
     await view.setProps({ id: 6, detail: { recent: [], history: [] } })
     expect(view.find('img').exists()).toBe(false)
     view.unmount()
+  })
+})
+
+const auth = vi.hoisted(() => ({ isAdmin: false }))
+vi.mock('@/stores/auth', () => ({ useAuthStore: () => auth }))
+vi.mock('@/api/admin/channelMonitor', () => ({ regeneratePelican: vi.fn() }))
+import { regeneratePelican } from '@/api/admin/channelMonitor'
+
+describe('admin history regeneration', () => {
+  afterEach(() => { auth.isAdmin = false })
+
+  it('hides regeneration from ordinary users', () => {
+    const view = mountHistory({ recent, history })
+    expect(view.text()).not.toContain('重新生成')
+    view.unmount()
+  })
+
+  it('regenerates the selected failed round and refreshes the image and score', async () => {
+    auth.isAdmin = true
+    vi.mocked(regeneratePelican).mockResolvedValue({ at: 1800, image: 'regenerated' })
+    vi.spyOn(api, 'status').mockResolvedValue({ ...item, models: [], quality: { recent, history, sample_at: 1800, image: 'regenerated' } })
+    const view = mountHistory({ recent: [], history: [{ ...history![0], has_image: false, failures: { pelican: 'render' } }] })
+    await view.get('tbody button').trigger('click')
+    await flushPromises()
+    expect(regeneratePelican).toHaveBeenCalledWith(5, 1800, expect.any(AbortSignal))
+    expect(view.get('[role="status"]').text()).toContain('Pro3x')
+    expect(view.get('[role="status"]').text()).toContain('图片已更新')
+    expect(view.findAll('img').at(-1)?.attributes('src')).toContain('regenerated')
+    view.unmount()
+  })
+
+  it('keeps old images and displays a contextual error on failure', async () => {
+    auth.isAdmin = true
+    vi.mocked(regeneratePelican).mockRejectedValue(new Error('failed'))
+    const view = mountHistory({ recent, history })
+    await view.get('figure button').trigger('click')
+    await flushPromises()
+    expect(view.get('[role="alert"]').text()).toContain('Pro3x')
+    expect(view.get('[role="alert"]').text()).toContain('两分钟后重试')
+    expect(view.get('img').attributes('src')).toContain('newest')
+    view.unmount()
+  })
+
+  it('prevents duplicate requests and cancels on closing', async () => {
+    auth.isAdmin = true
+    vi.mocked(regeneratePelican).mockClear().mockImplementation(() => new Promise(() => {}))
+    const view = mountHistory({ recent, history })
+    await view.get('figure button').trigger('click')
+    await view.get('figure button').trigger('click')
+    expect(regeneratePelican).toHaveBeenCalledTimes(1)
+    const signal = vi.mocked(regeneratePelican).mock.calls[0][2]
+    expect(signal?.aborted).toBe(false)
+    view.unmount()
+    expect(signal?.aborted).toBe(true)
+  })
+})
+
+describe('shared generation state', () => {
+  it('shows shared progress to ordinary viewers and refreshes the new image', async () => {
+    vi.useFakeTimers()
+    const rows = [{ ...history![0], checked_at: new Date(7200000).toISOString(), regenerating: true }]
+    const fetch = vi.spyOn(api, 'syncQuality')
+      .mockResolvedValueOnce({ quality: { history: rows, recent: [{ at: 7200, regenerating: true }] } })
+      .mockResolvedValueOnce({ quality: { history: [{ ...rows[0], regenerating: false }], recent: [{ at: 7200, image: 'shared-new' }] } })
+    const view = mountHistory({ recent, history })
+    await vi.advanceTimersByTimeAsync(3000)
+    await flushPromises()
+    expect(view.text()).toContain('生成中')
+    expect(view.get('figure').find('img').exists()).toBe(false)
+    expect(view.find('figure button').exists()).toBe(false)
+    await vi.advanceTimersByTimeAsync(3000)
+    await flushPromises()
+    expect(view.text()).not.toContain('生成中')
+    expect(view.get('img').attributes('src')).toContain('shared-new')
+    view.unmount()
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows shared progress on the channel card', () => {
+    const view = mountCard({ status: 'passed', passed: 3, score: 100, regenerating: true, checked_at: new Date().toISOString() })
+    expect(view.text()).toContain('生成中')
+    expect(view.text()).not.toContain('100.0/100')
+    view.unmount()
+  })
+
+  it('disables the same round for another administrator', () => {
+    auth.isAdmin = true
+    const view = mountHistory({ history: [{ ...history![0], regenerating: true }], recent: [{ at: 1800, regenerating: true }] })
+    expect(view.get('figure button').attributes('disabled')).toBeDefined()
+    expect(view.get('figure button').text()).toContain('生成中')
+    view.unmount()
+    auth.isAdmin = false
+  })
+
+  it('reports sync failures and aborts an in-flight poll on unmount', async () => {
+    vi.useFakeTimers()
+    const fetch = vi.spyOn(api, 'syncQuality').mockRejectedValueOnce(new Error('network'))
+      .mockImplementationOnce(() => new Promise(() => {}))
+    const view = mountHistory({ recent, history })
+    await vi.advanceTimersByTimeAsync(3000)
+    await flushPromises()
+    expect(view.get('[role="alert"]').text()).toContain('Pro3x：生成状态同步失败')
+    await vi.advanceTimersByTimeAsync(3000)
+    const signal = fetch.mock.calls[1][2]
+    view.unmount()
+    expect(signal?.aborted).toBe(true)
   })
 })

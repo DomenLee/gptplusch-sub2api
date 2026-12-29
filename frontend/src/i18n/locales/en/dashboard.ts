@@ -594,7 +594,16 @@ export default {
   // Channel Status (user-facing read-only view)
   channelStatus: {
     quality: {
-      settings: 'Model quality sampling · every 30 min',
+      syncFailed: '{name}: generation status could not sync. Retrying automatically; you can also close and reopen the details.',
+      regenerate: 'Regenerate',
+      regenerating: 'Generating…',
+      regenerateHint: 'Admins can regenerate one round using this channel’s quota and current review settings. Success replaces its image while preserving the sample time and other three scores.',
+      regenerateRunning: '{name} · {time}: regenerating, please wait.',
+      regenerateDone: '{name} · {time}: image updated.',
+      regenerateError: '{name} · {time}: regeneration did not complete. Retry in two minutes or refresh the details to check the result.',
+      regenerateRefresh: '{name} · {time}: image generated but scores could not refresh. Close and reopen the details.',
+
+      settings: 'Model quality sampling · every hour',
       setup: 'Defaults to Pro3x 不降智. Choose up to 32 groups. Each needs an enabled local OpenAI probe with a directly bound key. The lowest valid monitor ID runs 4 billed requests per group each round.',
       selected: '{count} groups selected',
       reset: 'Restore default',
@@ -620,7 +629,7 @@ export default {
       noBinding: 'No eligible monitor for {names}. Check the local API base URL, enable an OpenAI probe with a valid key bound to the group, then refresh.',
       loadGroups: 'Could not load sampling groups. Refresh to retry.',
       loadKeys: 'Group quality failed to load. Reopen the selector.',
-      label: 'Model quality · every 30 min',
+      label: 'Model quality · every hour',
       passed: 'Sample passed',
       incomplete: 'Partial result',
       rechecking: 'Awaiting recheck',

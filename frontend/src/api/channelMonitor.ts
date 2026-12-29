@@ -34,6 +34,7 @@ export interface PelicanReview {
 }
 
 export interface ChannelQuality {
+  regenerating?: boolean
   pelican_review?: PelicanReview
   group_id?: number
   score?: number
@@ -89,6 +90,7 @@ export interface QualityDetail {
 }
 
 export interface QualityImage {
+  regenerating?: boolean
   pelican_review?: PelicanReview
   at: number
   image?: string
@@ -131,3 +133,12 @@ export const channelMonitorUserAPI = {
 }
 
 export default channelMonitorUserAPI
+
+/** Sync only quality state and images, without recomputing availability windows. */
+export async function syncQuality(id: number, sample: number, signal?: AbortSignal): Promise<{ quality?: QualityDetail }> {
+  const { data } = await apiClient.get<{ quality?: QualityDetail }>(`/channel-monitors/${id}/status`, {
+    params: { quality: 'sync', sample },
+    signal,
+  })
+  return data
+}
