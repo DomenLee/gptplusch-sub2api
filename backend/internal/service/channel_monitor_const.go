@@ -11,6 +11,10 @@ import (
 const (
 	// monitorRequestTimeout 单次模型请求总超时（含 Body 读取）。
 	monitorRequestTimeout = 45 * time.Second
+	// monitorQualityRequestTimeout 质量抽检单次非流式模型请求总超时（含长推理与鹈鹕 SVG 生成）。
+	monitorQualityRequestTimeout = 150 * time.Second
+	// monitorQualityResponseHeaderTimeout 质量抽检等待非流式响应头的超时。
+	monitorQualityResponseHeaderTimeout = 120 * time.Second
 	// monitorPingTimeout HEAD 请求 endpoint origin 的超时。
 	monitorPingTimeout = 8 * time.Second
 	// monitorDegradedThreshold 主请求成功但耗时达到该阈值视为 degraded。

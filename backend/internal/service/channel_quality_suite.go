@@ -7,16 +7,20 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"log/slog"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const pelicanQuestion = `Generate an SVG of a pelican riding a bicycle. Return only a complete static SVG with a viewBox. Use self-contained geometric shapes, paths and presentation attributes, no scripts, images, external resources, stylesheets, filters or animation.`
 
 func qualityError(code int, err error) string {
+	var netErr net.Error
 	switch {
-	case errors.Is(err, context.DeadlineExceeded) || code == http.StatusGatewayTimeout || code == http.StatusRequestTimeout:
+	case errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &netErr) && netErr.Timeout()) || code == http.StatusGatewayTimeout || code == http.StatusRequestTimeout:
 		return "timeout"
 	case code == http.StatusTooManyRequests:
 		return "limited"
@@ -35,8 +39,10 @@ func sampleQuality(ctx context.Context, request func(context.Context, string) (s
 		if !active() {
 			return result
 		}
+		start := time.Now()
 		text, status, err := request(ctx, task.prompt)
 		if failure := qualityError(status, err); failure != "" {
+			slog.Warn("channel_quality: task request failed", "task", task.name, "failure", failure, "status", status, "duration_ms", time.Since(start).Milliseconds(), "has_err", err != nil)
 			result.Failures[task.name] = failure
 			continue
 		}

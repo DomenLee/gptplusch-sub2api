@@ -5,6 +5,8 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os/exec"
 	"strings"
 	"sync"
@@ -467,4 +469,43 @@ func TestChannelQualityStopDuringRound(t *testing.T) {
 	require.NoError(t, svc.checkQuality(context.Background(), time.Now()))
 	require.Equal(t, 1, calls)
 	require.Empty(t, store.key)
+}
+
+func TestChannelQualityHTTPClientTimeouts(t *testing.T) {
+	require.Equal(t, monitorRequestTimeout, monitorHTTPClient.Timeout)
+	require.Equal(t, monitorQualityRequestTimeout, monitorQualityHTTPClient.Timeout)
+	require.Greater(t, monitorQualityRequestTimeout, monitorRequestTimeout)
+	require.Greater(t, monitorQualityResponseHeaderTimeout, monitorResponseHeaderTimeout)
+}
+
+func TestQualityErrorClassifiesResponseHeaderTimeoutAsTimeout(t *testing.T) {
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-time.After(150 * time.Millisecond):
+			w.WriteHeader(http.StatusOK)
+		case <-r.Context().Done():
+		}
+	}))
+	defer slow.Close()
+
+	origQuality := monitorQualityHTTPClient
+	monitorQualityHTTPClient = &http.Client{
+		Timeout: 2 * time.Second,
+		Transport: &http.Transport{
+			ResponseHeaderTimeout: 25 * time.Millisecond,
+		},
+	}
+	t.Cleanup(func() { monitorQualityHTTPClient = origQuality })
+
+	m := &ChannelMonitor{
+		Provider:     MonitorProviderOpenAI,
+		APIMode:      MonitorAPIModeResponses,
+		Endpoint:     slow.URL + "/v1",
+		PrimaryModel: "gpt-6.3-astra",
+		APIKey:       "sample",
+	}
+	_, status, err := requestQuality(context.Background(), m, pelicanQuestion)
+	require.Error(t, err)
+	require.Zero(t, status)
+	require.Equal(t, "timeout", qualityError(status, err))
 }

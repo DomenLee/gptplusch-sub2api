@@ -131,6 +131,11 @@ func qualityCompletion(ctx context.Context, m *ChannelMonitor, prompt string, im
 		body["messages"] = messages
 		body["max_completion_tokens"] = limit
 	}
-	text, _, status, err := callProvider(ctx, m.Provider, m.Endpoint, m.APIKey, m.PrimaryModel, prompt, &CheckOptions{APIMode: m.APIMode, BodyOverrideMode: MonitorBodyOverrideModeReplace, BodyOverride: body})
+	text, _, status, err := callProvider(ctx, m.Provider, m.Endpoint, m.APIKey, m.PrimaryModel, prompt, &CheckOptions{
+		APIMode:          m.APIMode,
+		BodyOverrideMode: MonitorBodyOverrideModeReplace,
+		BodyOverride:     body,
+		HTTPClient:       monitorQualityHTTPClient,
+	})
 	return text, status, err
 }
