@@ -62,7 +62,7 @@ func readDrawingStream(ctx context.Context, body io.Reader) (string, error) {
 				return "", errDrawingIncomplete
 			}
 			if text.Len() == 0 {
-				text.WriteString(extractOpenAIResponsesText([]byte(event.Get("response").Raw)))
+				_, _ = text.WriteString(extractOpenAIResponsesText([]byte(event.Get("response").Raw)))
 			}
 			if text.Len() > 48*1024 {
 				return "", errDrawingLimit
@@ -84,7 +84,7 @@ func readDrawingStream(ctx context.Context, body io.Reader) (string, error) {
 		if text.Len()+len(delta) > 48*1024 {
 			return "", errDrawingLimit
 		}
-		text.WriteString(delta)
+		_, _ = text.WriteString(delta)
 		reportDrawing(ctx, "streaming", text.Len())
 	}
 	if err := scanner.Err(); err != nil {
