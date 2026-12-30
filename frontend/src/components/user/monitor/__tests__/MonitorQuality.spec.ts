@@ -214,7 +214,7 @@ describe('admin history regeneration', () => {
     vi.mocked(regeneratePelican).mockResolvedValue({ at: 1800, image: 'regenerated' })
     vi.spyOn(api, 'status').mockResolvedValue({ ...item, models: [], quality: { recent, history, sample_at: 1800, image: 'regenerated' } })
     const view = mountHistory({ recent: [], history: [{ ...history![0], has_image: false, failures: { pelican: 'render' } }] })
-    await view.get('tbody button').trigger('click')
+    await view.get('tbody .regenerate').trigger('click')
     await flushPromises()
     expect(regeneratePelican).toHaveBeenCalledWith(5, 1800, expect.any(AbortSignal))
     expect(view.get('[role="status"]').text()).toContain('Pro3x')
@@ -299,5 +299,87 @@ describe('shared generation state', () => {
     const signal = fetch.mock.calls[1][2]
     view.unmount()
     expect(signal?.aborted).toBe(true)
+  })
+})
+
+describe('drawing progress and history', () => {
+  it.each([false, true])('limits received bytes to administrators (admin=%s)', admin => {
+    auth.isAdmin = admin
+    const progress = { stage: 'streaming' as const, started_ms: Date.now() - 32000, bytes: 4096 }
+    const view = mountHistory({
+      history: [{ ...history![0], regenerating: true, progress }],
+      recent: [{ at: 1800, regenerating: true }]
+    })
+    expect(view.get('figure').text()).toContain('正在生成 SVG')
+    expect(view.get('figure').text().includes('4.0 KB')).toBe(admin)
+    auth.isAdmin = false
+    expect(view.get('figure').text()).toContain('32s')
+    expect(view.get('figure').text()).not.toContain('%')
+    view.unmount()
+  })
+
+  it('separates drawing failure from a passing three-test score', () => {
+    const view = mountHistory({
+      history: [{ ...history![0], has_image: false, score: 100, drawing_ms: 30200, failures: { pelican: 'truncated' } }],
+      recent: [{ at: 1800, failure: 'truncated' }]
+    })
+    const row = view.get('tbody').text()
+    for (const label of ['推理正常', '绘图失败', '绘图内容不完整', '仅三项', '30.2s']) expect(row).toContain(label)
+    expect(view.get('details').attributes('open')).toBeUndefined()
+    view.unmount()
+  })
+
+  it('opens a large preview of the clicked image', async () => {
+    const view = mountHistory({ recent, history })
+    const dialog = view.get('dialog').element as HTMLDialogElement
+    dialog.showModal = vi.fn()
+    await view.get('figure a').trigger('click')
+    expect(dialog.showModal).toHaveBeenCalledOnce()
+    expect(view.get('dialog img').attributes('src')).toContain('newest')
+    view.unmount()
+  })
+
+  it('shows the normalized API error in a red banner with the channel name', async () => {
+    auth.isAdmin = true
+    try {
+      vi.mocked(regeneratePelican).mockRejectedValueOnce({ message: '请求超时' })
+      const view = mountHistory({ recent, history })
+      await view.get('figure button').trigger('click')
+      await flushPromises()
+      const banner = view.get('[role="alert"]')
+      expect(banner.classes()).toContain('bg-red-50')
+      expect(banner.text()).toContain('Pro3x')
+      expect(banner.text()).toContain('请求超时')
+      view.unmount()
+    } finally {
+      auth.isAdmin = false
+    }
+  })
+})
+
+
+describe('quality overview', () => {
+  it('excludes running and partial scores from full results and includes zero', () => {
+    const view = mountHistory({ recent: [], history: [
+      { ...history![0], score: 0, pelican_review: { score: 0 } },
+      { ...history![0], checked_at: new Date(3600000).toISOString(), score: 100 },
+      { ...history![0], checked_at: new Date(7200000).toISOString(), regenerating: true, score: 99, pelican_review: { score: 99 } }
+    ] })
+    expect(view.text()).toContain('50.0%')
+    expect(view.findAll('svg circle')).toHaveLength(1)
+    expect(view.get('svg title').text()).toContain('· 0')
+    view.unmount()
+  })
+
+  it('opens a recent row in the gallery without adding a fourth card', async () => {
+    const view = mountHistory({ recent, history: [{ ...history![0], checked_at: new Date(7200000).toISOString() }] })
+    const dialog = view.get('dialog').element as HTMLDialogElement
+    dialog.showModal = vi.fn()
+    await view.get('tbody button').trigger('click')
+    expect(dialog.showModal).toHaveBeenCalledOnce()
+    expect(view.findAll('figure')).toHaveLength(3)
+    await view.get('dialog').trigger('keydown.right')
+    expect(view.get('dialog img').attributes('src')).toContain('middle')
+    view.unmount()
   })
 })

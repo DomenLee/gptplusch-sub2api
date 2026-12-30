@@ -33,7 +33,15 @@ export interface PelicanReview {
   failure?: string
 }
 
+export interface DrawingProgress {
+  stage: 'requesting' | 'streaming' | 'rendering' | 'checking' | 'reviewing'
+  started_ms: number
+  bytes: number
+}
+
 export interface ChannelQuality {
+  progress?: DrawingProgress
+  drawing_ms?: number
   regenerating?: boolean
   pelican_review?: PelicanReview
   group_id?: number
@@ -82,6 +90,7 @@ export interface UserMonitorModelDetail {
 }
 
 export interface QualityDetail {
+  scheduled?: DrawingProgress
   history: ChannelQuality[] | null
   recent: QualityImage[]
   image?: string

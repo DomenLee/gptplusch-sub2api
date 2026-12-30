@@ -12,6 +12,10 @@
         <span v-else-if="!quality.scores && !quality.failures && (status === 'passed' || status === 'suspect')">
           {{ quality.passed }}/3
         </span>
+        <span v-if="fresh && quality.score != null && partial"> · {{ t('channelStatus.quality.threeOnly') }}</span>
+      </span>
+      <span v-if="fresh && (quality.failures?.pelican || quality.pelican_review?.failure)" class="text-amber-700 dark:text-amber-400">
+        {{ t(quality.failures?.pelican ? 'channelStatus.quality.drawingFailed' : 'channelStatus.quality.reviewFailed') }}
       </span>
       <time v-if="compact && quality.checked_at" :datetime="quality.checked_at">{{ formatDateTimeToMinute(quality.checked_at) }}</time>
     </div>
@@ -42,7 +46,7 @@
         </span>
       </p>
       <div v-if="fresh && quality.score != null" class="mt-2 h-1 overflow-hidden rounded bg-gray-200 dark:bg-dark-700">
-        <div class="h-full rounded" :class="status === 'passed' ? 'bg-emerald-500' : 'bg-amber-500'" :style="{ width: `${quality.score}%` }"></div>
+        <div class="h-full rounded" :class="status === 'passed' && !partial ? 'bg-emerald-500' : 'bg-amber-500'" :style="{ width: `${quality.score}%` }"></div>
       </div>
       <div class="mt-2 flex flex-wrap items-center justify-between gap-1">
         <time v-if="quality.checked_at" :datetime="quality.checked_at">{{ formatDateTimeToMinute(quality.checked_at) }}</time>
@@ -70,7 +74,9 @@ const status = computed(() => {
   return status
 })
 const fresh = computed(() => status.value !== 'stale' && status.value !== 'regenerating')
+const partial = computed(() => props.quality.score != null && props.quality.pelican_review?.score == null)
 const tone = computed(() => {
+  if (status.value === 'passed' && partial.value) return 'text-gray-700 dark:text-gray-200'
   if (status.value === 'passed') return 'text-emerald-700 dark:text-emerald-400'
   if (status.value === 'suspect') return 'text-red-700 dark:text-red-400'
   if (['drawing', 'rechecking', 'weak', 'incomplete'].includes(status.value)) return 'text-amber-700 dark:text-amber-400'

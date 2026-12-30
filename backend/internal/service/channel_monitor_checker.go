@@ -23,7 +23,7 @@ import (
 var monitorHTTPClient = newSSRFSafeHTTPClient(monitorRequestTimeout)
 
 // monitorQualityHTTPClient 专用于渠道质量抽检的长超时 http.Client。
-// 质量抽检采用非流式请求，长推理与鹈鹕 SVG 生成容易超过普通探活的 30s/45s 超时。
+// 质量抽检包含长请求，长推理与鹈鹕 SVG 生成容易超过普通探活的 30s/45s 超时。
 var monitorQualityHTTPClient = newSSRFSafeHTTPClientWithHeaderTimeout(monitorQualityRequestTimeout, monitorQualityResponseHeaderTimeout)
 
 // monitorPingHTTPClient 用于 endpoint origin 的 HEAD ping，超时更短。
@@ -60,7 +60,8 @@ type CheckOptions struct {
 	// 在 replace 模式下直接当作完整 body。
 	BodyOverride map[string]any
 	// HTTPClient 可选自定义 http.Client（nil 时使用 monitorHTTPClient）。
-	HTTPClient *http.Client
+	HTTPClient    *http.Client
+	drawingStream bool
 }
 
 // runCheckForModel 对单个 (provider, model) 做一次完整检测。
@@ -349,7 +350,18 @@ func callProvider(ctx context.Context, provider, endpoint, apiKey, model, prompt
 	if opts != nil && opts.HTTPClient != nil {
 		client = opts.HTTPClient
 	}
-	respBytes, status, err := postRawJSONWithClient(ctx, client, full, body, headers)
+	stream := opts != nil && opts.drawingStream
+	resp, err := postMonitorJSON(ctx, client, full, body, headers, stream)
+	if err != nil {
+		return "", "", 0, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	status = resp.StatusCode
+	if stream && status >= 200 && status < 300 && strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream") {
+		text, err := readDrawingStream(ctx, resp.Body)
+		return text, "", status, err
+	}
+	respBytes, err := io.ReadAll(io.LimitReader(resp.Body, monitorResponseMaxBytes))
 	if err != nil {
 		return "", "", status, err
 	}
@@ -584,15 +596,13 @@ func hasNonEmptyBodyValue(v any) bool {
 	}
 }
 
-// postRawJSONWithClient 发送 POST + 已序列化好的 JSON 字节，限制响应体大小，返回响应字节、HTTP status、错误。
-// adapter 自行 marshal 是为了精确控制字段顺序与类型，所以这里直接收 []byte 而不是 any。
-func postRawJSONWithClient(ctx context.Context, client *http.Client, fullURL string, payload []byte, headers map[string]string) ([]byte, int, error) {
+func postMonitorJSON(ctx context.Context, client *http.Client, fullURL string, payload []byte, headers map[string]string, stream bool) (*http.Response, error) {
 	if client == nil {
 		client = monitorHTTPClient
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, fullURL, bytes.NewReader(payload))
 	if err != nil {
-		return nil, 0, fmt.Errorf("build request: %w", err)
+		return nil, fmt.Errorf("build request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
@@ -600,17 +610,14 @@ func postRawJSONWithClient(ctx context.Context, client *http.Client, fullURL str
 		req.Header.Set(k, v)
 	}
 
+	if stream {
+		req.Header.Set("Accept", "text/event-stream")
+	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, 0, fmt.Errorf("do request: %w", err)
+		return nil, fmt.Errorf("do request: %w", err)
 	}
-	defer func() { _ = resp.Body.Close() }()
-
-	respBody, err := io.ReadAll(io.LimitReader(resp.Body, monitorResponseMaxBytes))
-	if err != nil {
-		return nil, resp.StatusCode, fmt.Errorf("read body: %w", err)
-	}
-	return respBody, resp.StatusCode, nil
+	return resp, nil
 }
 
 // monitorRequestPath 返回探测请求路径。智谱按 endpoint 区分：

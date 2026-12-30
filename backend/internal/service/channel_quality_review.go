@@ -120,6 +120,7 @@ func (s *ChannelMonitorService) reviewPelican(ctx context.Context, result *Chann
 	}
 	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
+	reportDrawing(ctx, "reviewing", 0)
 	r.Failure = "reviewer"
 	m, err := s.Get(ctx, cfg.PelicanJudgeID)
 	if err != nil || m == nil || m.ID != cfg.PelicanJudgeID {

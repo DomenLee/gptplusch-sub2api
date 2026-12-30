@@ -72,6 +72,7 @@ func (c *channelQualityCache) Load(ctx context.Context, key string) (*service.Ch
 func qualityHistoryKey(key string, group int64) string {
 	return fmt.Sprintf("channel_quality:history:%s:%d", key, group)
 }
+
 func qualityImageKey(key string, group, at int64) string {
 	return fmt.Sprintf("channel_quality:image:%s:%d:%d", key, group, at)
 }
@@ -111,6 +112,7 @@ func (c *channelQualityCache) History(ctx context.Context, key string, group int
 	}
 	return out, nil
 }
+
 func (c *channelQualityCache) Image(ctx context.Context, key string, group, at int64) ([]byte, error) {
 	return c.db.Get(ctx, qualityImageKey(key, group, at)).Bytes()
 }
@@ -124,12 +126,31 @@ func (c *channelQualityCache) SetGenerating(ctx context.Context, key string, gro
 	if !active {
 		return c.db.Del(ctx, name).Err()
 	}
-	// The request budget is 110s; a crash cannot leave a permanent loading state.
-	return c.db.Set(ctx, name, "1", 2*time.Minute).Err()
+	return c.db.Set(ctx, name, "1", service.DrawingStateTTL).Err()
 }
 
 func (c *channelQualityCache) Generating(ctx context.Context, key string, group int64, stamps []int64) (map[int64]bool, error) {
+	progress, err := c.Progress(ctx, key, group, stamps)
+	if err != nil {
+		return nil, err
+	}
 	out := make(map[int64]bool)
+	for at := range progress {
+		out[at] = true
+	}
+	return out, nil
+}
+
+func (c *channelQualityCache) SetProgress(ctx context.Context, key string, group, at int64, p service.DrawingProgress) error {
+	data, err := json.Marshal(p)
+	if err != nil {
+		return err
+	}
+	return c.db.Set(ctx, qualityGeneratingKey(key, group, at), data, service.DrawingStateTTL).Err()
+}
+
+func (c *channelQualityCache) Progress(ctx context.Context, key string, group int64, stamps []int64) (map[int64]*service.DrawingProgress, error) {
+	out := make(map[int64]*service.DrawingProgress)
 	if len(stamps) == 0 {
 		return out, nil
 	}
@@ -142,7 +163,14 @@ func (c *channelQualityCache) Generating(ctx context.Context, key string, group 
 		return nil, err
 	}
 	for i, value := range values {
-		out[stamps[i]] = value == "1"
+		raw, ok := value.(string)
+		if !ok {
+			continue
+		}
+		var p service.DrawingProgress
+		if raw == "1" || json.Unmarshal([]byte(raw), &p) == nil {
+			out[stamps[i]] = &p
+		}
 	}
 	return out, nil
 }

@@ -7,11 +7,12 @@ import (
 )
 
 type ChannelQualityDetail struct {
-	History  []ChannelQuality      `json:"history"`
-	Recent   []ChannelQualityImage `json:"recent"`
-	SampleAt int64                 `json:"sample_at,omitempty"`
-	Image    []byte                `json:"image,omitempty"`
-	Failed   bool                  `json:"failed,omitempty"`
+	Scheduled *DrawingProgress      `json:"scheduled,omitempty"`
+	History   []ChannelQuality      `json:"history"`
+	Recent    []ChannelQualityImage `json:"recent"`
+	SampleAt  int64                 `json:"sample_at,omitempty"`
+	Image     []byte                `json:"image,omitempty"`
+	Failed    bool                  `json:"failed,omitempty"`
 }
 
 type ChannelQualityImage struct {
@@ -74,7 +75,14 @@ func (s *ChannelMonitorService) QualityDetail(ctx context.Context, id, at int64)
 		}
 	}
 	var generating map[int64]bool
-	if state, ok := q.cache.(ChannelQualityGenerationStore); ok {
+	var progress map[int64]*DrawingProgress
+	if store, ok := q.cache.(drawingStore); ok {
+		progress, err = store.Progress(ctx, key, latest.GroupID, append(stamps, 0))
+		if err != nil {
+			return failed
+		}
+		d.Scheduled = progress[0]
+	} else if state, ok := q.cache.(ChannelQualityGenerationStore); ok {
 		generating, err = state.Generating(ctx, key, latest.GroupID, stamps)
 		if err != nil {
 			return failed
@@ -83,7 +91,9 @@ func (s *ChannelMonitorService) QualityDetail(ctx context.Context, id, at int64)
 	for i := range rows {
 		rows[i] = rows[i].withoutLegacyDrawingScore()
 		if rows[i].CheckedAt != nil {
-			rows[i].Regenerating = generating[rows[i].CheckedAt.Unix()]
+			at := rows[i].CheckedAt.Unix()
+			rows[i].Progress = progress[at]
+			rows[i].Regenerating = generating[at] || progress[at] != nil
 		}
 		r := rows[i]
 		if r.CheckedAt == nil {
