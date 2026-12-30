@@ -194,6 +194,7 @@ type UserBreakdownDimension struct {
 	Stream             *bool  // filter by stream flag (non-nil to enable)
 	NativeCompactionV2 *bool  // filter by native compaction v2 flag (non-nil to enable)
 	BillingType        *int8  // filter by billing_type (non-nil to enable)
+	ExcludeAdmin       bool   // exclude usage logs belonging to admin users
 	// SortBy 指定排序列(空 = 默认按 actual_cost)。合法值由 repo 层 allowlist 校验。
 	SortBy string
 }
@@ -284,6 +285,7 @@ type UsageLogFilters struct {
 	BillingType           *int8
 	BillingMode           string
 	UpstreamModelMismatch *bool
+	ExcludeAdmin          bool
 	StartTime             *time.Time
 	EndTime               *time.Time
 	// ExactTotal requests exact COUNT(*) for pagination. Default false for fast large-table paging.

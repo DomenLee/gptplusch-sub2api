@@ -867,4 +867,36 @@ describe('admin UsageView Excel export', () => {
 			[0, 0.003, 0, 0, 0.002, 0.004],
 		])
 	})
+
+	it('forwards exclude_admin across usage list, stats, charts, breakdown, and error logs, and resets it', async () => {
+		listErrorLogs.mockReset().mockResolvedValue({ items: [], total: 0 })
+		const wrapper = mountRouteFilteredUsageView()
+		vi.advanceTimersByTime(120)
+		await flushPromises()
+
+		list.mockClear()
+		getStats.mockClear()
+		getModelStats.mockClear()
+		getSnapshotV2.mockClear()
+		listErrorLogs.mockClear()
+
+		;(wrapper.vm as any).filters.exclude_admin = true
+		;(wrapper.vm as any).applyFilters()
+		await flushPromises()
+
+		expect(list).toHaveBeenCalledWith(expect.objectContaining({ exclude_admin: true }), expect.anything())
+		expect(getStats).toHaveBeenCalledWith(expect.objectContaining({ exclude_admin: true }))
+		expect(getModelStats).toHaveBeenCalledWith(expect.objectContaining({ exclude_admin: true }))
+		expect(getSnapshotV2).toHaveBeenCalledWith(expect.objectContaining({ exclude_admin: true }))
+		expect((wrapper.vm as any).breakdownFilters).toEqual(expect.objectContaining({ exclude_admin: true }))
+
+		;(wrapper.vm as any).switchTab('errors')
+		await flushPromises()
+		expect(listErrorLogs).toHaveBeenCalledWith(expect.objectContaining({ exclude_admin: true }))
+
+		;(wrapper.vm as any).resetFilters()
+		await flushPromises()
+		expect((wrapper.vm as any).filters.exclude_admin).toBeUndefined()
+		expect((wrapper.vm as any).breakdownFilters.exclude_admin).toBeUndefined()
+	})
 })

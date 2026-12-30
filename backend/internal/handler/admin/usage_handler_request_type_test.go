@@ -217,3 +217,28 @@ func TestAdminUsageStatsInvalidStream(t *testing.T) {
 
 	require.Equal(t, http.StatusBadRequest, rec.Code)
 }
+
+func TestAdminUsageExcludeAdminFilter(t *testing.T) {
+	repo := &adminUsageRepoCapture{}
+	router := newAdminUsageRequestTypeTestRouter(repo)
+
+	req := httptest.NewRequest(http.MethodGet, "/admin/usage?exclude_admin=true", nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.True(t, repo.listFilters.ExcludeAdmin)
+
+	statsReq := httptest.NewRequest(http.MethodGet, "/admin/usage/stats?exclude_admin=true&nocache=1", nil)
+	statsRec := httptest.NewRecorder()
+	router.ServeHTTP(statsRec, statsReq)
+
+	require.Equal(t, http.StatusOK, statsRec.Code)
+	require.True(t, repo.statsFilters.ExcludeAdmin)
+
+	badReq := httptest.NewRequest(http.MethodGet, "/admin/usage?exclude_admin=invalid", nil)
+	badRec := httptest.NewRecorder()
+	router.ServeHTTP(badRec, badReq)
+
+	require.Equal(t, http.StatusBadRequest, badRec.Code)
+}

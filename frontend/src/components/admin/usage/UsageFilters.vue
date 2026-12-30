@@ -174,6 +174,21 @@
           <Select v-model="filters.group_id" :options="groupOptions" searchable @change="emitChange" />
         </div>
 
+        <!-- Exclude Admin Toggle -->
+        <div class="flex h-[38px] items-center gap-2.5">
+          <Toggle
+            data-testid="usage-exclude-admin-toggle"
+            :model-value="Boolean(filters.exclude_admin)"
+            @update:model-value="onToggleExcludeAdmin"
+          />
+          <span
+            class="cursor-pointer select-none text-sm font-medium text-gray-700 dark:text-gray-300"
+            @click="onToggleExcludeAdmin(!filters.exclude_admin)"
+          >
+            {{ t('admin.usage.excludeAdmin') }}
+          </span>
+        </div>
+
       </div>
 
       <!-- Right: actions -->
@@ -203,6 +218,7 @@ import { ref, onMounted, onUnmounted, toRef, watch, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { adminAPI } from '@/api/admin'
 import Select, { type SelectOption } from '@/components/common/Select.vue'
+import Toggle from '@/components/common/Toggle.vue'
 import { COMMON_ERROR_STATUS_CODES } from '@/utils/errorBadges'
 import type { SimpleApiKey, SimpleUser } from '@/api/admin/usage'
 
@@ -331,6 +347,11 @@ const upstreamModelMismatchOptions = ref<SelectOption[]>([
 ])
 
 const emitChange = () => emit('change')
+
+const onToggleExcludeAdmin = (value: boolean) => {
+  filters.value.exclude_admin = value ? true : undefined
+  emitChange()
+}
 
 const clearPendingUserSearch = () => {
   if (userSearchTimeout) {

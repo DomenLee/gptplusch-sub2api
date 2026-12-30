@@ -305,3 +305,35 @@ describe('UsageFilters — native compaction filter', () => {
     expect(wrapper.emitted('change')).toBeTruthy()
   })
 })
+
+describe('UsageFilters — exclude admin toggle', () => {
+  it('defaults to off and toggles exclude_admin while emitting change', async () => {
+    const filters = defaultFilters()
+    const wrapper = mount(UsageFilters, {
+      props: {
+        modelValue: filters,
+        exporting: false,
+        startDate: '2026-05-01',
+        endDate: '2026-05-28',
+        showActions: false,
+        modelOptions: [],
+      },
+      global: { stubs: { Select: true, Teleport: true } },
+    })
+
+    const toggle = wrapper.find('[data-testid="usage-exclude-admin-toggle"]')
+    expect(toggle.exists()).toBe(true)
+    expect(toggle.attributes('aria-checked')).toBe('false')
+    expect(filters.exclude_admin).toBeUndefined()
+
+    await toggle.trigger('click')
+    expect(filters.exclude_admin).toBe(true)
+    expect(toggle.attributes('aria-checked')).toBe('true')
+    expect(wrapper.emitted('change')).toHaveLength(1)
+
+    await toggle.trigger('click')
+    expect(filters.exclude_admin).toBeUndefined()
+    expect(toggle.attributes('aria-checked')).toBe('false')
+    expect(wrapper.emitted('change')).toHaveLength(2)
+  })
+})

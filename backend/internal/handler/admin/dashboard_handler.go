@@ -272,8 +272,14 @@ func (h *DashboardHandler) GetUsageTrend(c *gin.Context) {
 		response.BadRequest(c, "Invalid upstream_model_mismatch value, use true or false")
 		return
 	}
+	excludeAdminOpt, err := parseOptionalBoolDashboardFilter(c, "exclude_admin")
+	if err != nil {
+		response.BadRequest(c, "Invalid exclude_admin value, use true or false")
+		return
+	}
+	excludeAdmin := excludeAdminOpt != nil && *excludeAdminOpt
 
-	trend, hit, err := h.getUsageTrendCached(c.Request.Context(), startTime, endTime, granularity, userID, apiKeyID, accountID, groupID, model, requestType, stream, nativeCompactionV2, billingType, upstreamModelMismatch)
+	trend, hit, err := h.getUsageTrendCached(c.Request.Context(), startTime, endTime, granularity, userID, apiKeyID, accountID, groupID, model, requestType, stream, nativeCompactionV2, billingType, upstreamModelMismatch, excludeAdmin)
 	if err != nil {
 		response.Error(c, 500, "Failed to get usage trend")
 		return
@@ -364,8 +370,14 @@ func (h *DashboardHandler) GetModelStats(c *gin.Context) {
 		response.BadRequest(c, "Invalid upstream_model_mismatch value, use true or false")
 		return
 	}
+	excludeAdminOpt, err := parseOptionalBoolDashboardFilter(c, "exclude_admin")
+	if err != nil {
+		response.BadRequest(c, "Invalid exclude_admin value, use true or false")
+		return
+	}
+	excludeAdmin := excludeAdminOpt != nil && *excludeAdminOpt
 
-	stats, hit, err := h.getModelStatsCached(c.Request.Context(), startTime, endTime, userID, apiKeyID, accountID, groupID, modelSource, requestType, stream, nativeCompactionV2, billingType, upstreamModelMismatch)
+	stats, hit, err := h.getModelStatsCached(c.Request.Context(), startTime, endTime, userID, apiKeyID, accountID, groupID, modelSource, requestType, stream, nativeCompactionV2, billingType, upstreamModelMismatch, excludeAdmin)
 	if err != nil {
 		response.Error(c, 500, "Failed to get model statistics")
 		return
@@ -446,8 +458,14 @@ func (h *DashboardHandler) GetGroupStats(c *gin.Context) {
 		response.BadRequest(c, "Invalid upstream_model_mismatch value, use true or false")
 		return
 	}
+	excludeAdminOpt, err := parseOptionalBoolDashboardFilter(c, "exclude_admin")
+	if err != nil {
+		response.BadRequest(c, "Invalid exclude_admin value, use true or false")
+		return
+	}
+	excludeAdmin := excludeAdminOpt != nil && *excludeAdminOpt
 
-	stats, hit, err := h.getGroupStatsCached(c.Request.Context(), startTime, endTime, userID, apiKeyID, accountID, groupID, requestType, stream, nativeCompactionV2, billingType, upstreamModelMismatch)
+	stats, hit, err := h.getGroupStatsCached(c.Request.Context(), startTime, endTime, userID, apiKeyID, accountID, groupID, requestType, stream, nativeCompactionV2, billingType, upstreamModelMismatch, excludeAdmin)
 	if err != nil {
 		response.Error(c, 500, "Failed to get group statistics")
 		return
@@ -733,6 +751,14 @@ func (h *DashboardHandler) GetUserBreakdown(c *gin.Context) {
 			btVal := int8(bt)
 			dim.BillingType = &btVal
 		}
+	}
+	if v := strings.TrimSpace(c.Query("exclude_admin")); v != "" {
+		value, err := strconv.ParseBool(v)
+		if err != nil {
+			response.BadRequest(c, "Invalid exclude_admin value, use true or false")
+			return
+		}
+		dim.ExcludeAdmin = value
 	}
 
 	// sort_by 由 repo 层 allowlist 校验;非法值静默回退默认排序(actual_cost)。
