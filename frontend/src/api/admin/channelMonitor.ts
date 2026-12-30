@@ -339,7 +339,7 @@ export async function regeneratePelican(id: number, at: number, signal?: AbortSi
   const { data } = await apiClient.post<import('../channelMonitor').QualityImage>(
     `/admin/channel-monitors/${id}/quality/regenerate`,
     { at },
-    { signal, timeout: 120_000 }
+    { signal, timeout: 210_000 }
   )
   return data
 }

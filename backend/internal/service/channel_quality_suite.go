@@ -30,6 +30,27 @@ func qualityError(code int, err error) string {
 	return ""
 }
 
+func drawingFailure(code int, err error) string {
+	failure := qualityError(code, err)
+	switch {
+	case errors.Is(err, errDrawingInvalid):
+		return "svgInvalid"
+	case errors.Is(err, errDrawingIncomplete):
+		return "truncated"
+	case errors.Is(err, errDrawingLimit):
+		return "tooLarge"
+	case failure == "timeout" || failure == "limited":
+		return failure
+	case code >= 500 || errors.Is(err, errDrawingUpstream):
+		return "upstream"
+	case code == 401 || code == 403:
+		return "configuration"
+	case code == 0 && err != nil:
+		return "connection"
+	}
+	return failure
+}
+
 func sampleQuality(ctx context.Context, request func(context.Context, string) (string, int, error), render func(context.Context, string) ([]byte, error), active func() bool) ChannelQuality {
 	result := ChannelQuality{Scores: map[string]int{}, Failures: map[string]string{}}
 	reasoning, want := qualityQuestions(randIntInRange(31, 97), randIntInRange(4, 12), randIntInRange(101, 299))
@@ -87,9 +108,45 @@ func sampleQuality(ctx context.Context, request func(context.Context, string) (s
 }
 
 func (q *channelQualityProbe) sample(ctx context.Context, m *ChannelMonitor, active func() bool) ChannelQuality {
-	return sampleQuality(ctx, func(ctx context.Context, prompt string) (string, int, error) {
-		return q.request(ctx, m, prompt)
-	}, q.render, active)
+	var start time.Time
+	var duration int64
+	var failure string
+	request := func(ctx context.Context, prompt string) (string, int, error) {
+		if prompt != pelicanQuestion {
+			if !start.IsZero() {
+				reportDrawing(ctx, "checking", 0)
+			}
+			return q.request(ctx, m, prompt)
+		}
+		start = time.Now()
+		reportDrawing(ctx, "requesting", 0)
+		text, code, err := q.request(ctx, m, prompt)
+		failure = drawingFailure(code, err)
+		if failure != "" {
+			duration = time.Since(start).Milliseconds()
+			reportDrawing(ctx, "checking", 0)
+		}
+		return text, code, err
+	}
+	render := func(ctx context.Context, text string) ([]byte, error) {
+		reportDrawing(ctx, "rendering", len(text))
+		png, err := q.render(ctx, text)
+		duration = time.Since(start).Milliseconds()
+		reportDrawing(ctx, "checking", len(text))
+		if errors.Is(err, errDrawingInvalid) {
+			failure = "svgInvalid"
+		}
+		if err == nil && len(png) == 0 {
+			err = errors.New("empty drawing")
+		}
+		return png, err
+	}
+	result := sampleQuality(ctx, request, render, active)
+	result.DrawingMS = duration
+	if failure != "" {
+		result.Failures["pelican"] = failure
+	}
+	return result
 }
 
 // 下一轮自动复测，只有同一项目连续三轮异常才作确认。故障或漏跑中断该项连续计数。
@@ -172,6 +229,7 @@ func scoreProgram(text string, price int) (int, bool) {
 	}
 	return 2 * passed, true
 }
+
 func evalFare(expr ast.Expr, n int) (int, bool) {
 	switch v := expr.(type) {
 	case *ast.ParenExpr:

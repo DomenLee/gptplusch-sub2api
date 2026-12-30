@@ -77,7 +77,7 @@ func renderPelican(ctx context.Context, raw string) ([]byte, error) {
 		raw = strings.TrimSpace(strings.TrimSuffix(raw, "```"))
 	}
 	if !staticPelican(raw) {
-		return nil, errors.New("invalid static drawing")
+		return nil, errDrawingInvalid
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
@@ -108,7 +108,7 @@ func qualityCompletion(ctx context.Context, m *ChannelMonitor, prompt string, im
 	if prompt == pelicanQuestion {
 		limit = 12288
 	}
-	body := map[string]any{"model": m.PrimaryModel, "stream": false}
+	body := map[string]any{"model": m.PrimaryModel, "stream": prompt == pelicanQuestion}
 	var content any = prompt
 	responses := m.APIMode == MonitorAPIModeResponses
 	if len(image) > 0 {
@@ -136,6 +136,7 @@ func qualityCompletion(ctx context.Context, m *ChannelMonitor, prompt string, im
 		BodyOverrideMode: MonitorBodyOverrideModeReplace,
 		BodyOverride:     body,
 		HTTPClient:       monitorQualityHTTPClient,
+		drawingStream:    prompt == pelicanQuestion,
 	})
 	return text, status, err
 }

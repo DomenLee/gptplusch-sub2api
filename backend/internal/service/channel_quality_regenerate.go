@@ -22,7 +22,7 @@ type ChannelQualityGenerationStore interface {
 }
 
 func (s *ChannelMonitorService) RegeneratePelican(parent context.Context, id, at int64) (*ChannelQualityImage, error) {
-	ctx, cancel := context.WithTimeout(parent, 110*time.Second)
+	ctx, cancel := context.WithTimeout(parent, drawingBudget)
 	defer cancel()
 	q := s.quality
 	if q == nil || !s.probeRuntime(ctx).ActiveProbesAllowed() {
@@ -73,6 +73,14 @@ func (s *ChannelMonitorService) RegeneratePelican(parent context.Context, id, at
 	if result == nil {
 		return nil, ErrQualitySampleExpired
 	}
+	// The original two-minute cooldown can expire while a long stream is still active.
+	running, err := state.Generating(ctx, key, group.ID, []int64{at})
+	if err != nil {
+		return nil, err
+	}
+	if running[at] {
+		return nil, infraerrors.Conflict("QUALITY_REGENERATING", "该轮次正在生成，请等待完成后刷新")
+	}
 	claimed, err := q.cache.Claim(ctx, fmt.Sprintf("regenerate:%s:%d", key, at), 2*time.Minute)
 	if err != nil {
 		return nil, err
@@ -88,11 +96,29 @@ func (s *ChannelMonitorService) RegeneratePelican(parent context.Context, id, at
 		defer stop()
 		_ = state.SetGenerating(cleanup, key, group.ID, at, false)
 	}()
+	// Only detach after admission. Reloading the page must not discard a billed
+	// drawing; keep the original hard deadline and revalidate before saving.
+	deadline, _ := ctx.Deadline()
+	ctx, finish := context.WithDeadline(context.WithoutCancel(ctx), deadline)
+	defer finish()
+	ctx = trackDrawing(ctx, q.cache, key, group.ID, at)
+	start := time.Now()
+	reportDrawing(ctx, "requesting", 0)
 	text, code, err := q.request(ctx, &candidate, pelicanQuestion)
-	if failure := qualityError(code, err); failure != "" {
+	if failure := drawingFailure(code, err); failure != "" {
+		failure = map[string]string{
+			"timeout": "请求超时", "limited": "请求限流", "configuration": "渠道配置异常",
+			"truncated": "绘图内容不完整", "tooLarge": "绘图内容过大", "connection": "连接失败",
+			"upstream": "上游服务异常", "unavailable": "模型请求失败", "svgInvalid": "SVG 格式不符合要求",
+		}[failure]
 		return nil, infraerrors.BadRequest("QUALITY_GENERATION_FAILED", "图片生成失败（"+failure+"），原结果已保留，请稍后重试")
 	}
+	reportDrawing(ctx, "rendering", len(text))
 	png, err := q.render(ctx, text)
+	result.DrawingMS = time.Since(start).Milliseconds()
+	if err == errDrawingInvalid {
+		return nil, infraerrors.BadRequest("QUALITY_INVALID_SVG", "SVG 格式不符合要求，原结果已保留，请稍后重试")
+	}
 	if err != nil || len(png) == 0 {
 		return nil, infraerrors.BadRequest("QUALITY_RENDER_FAILED", "图片渲染失败，原结果已保留，请稍后重试")
 	}

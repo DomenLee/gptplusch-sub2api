@@ -36,6 +36,8 @@ func (s *ChannelMonitorService) runQualityLoop(ctx context.Context) {
 
 // 图片单独存储，列表和历史摘要只包含评分。
 type ChannelQuality struct {
+	DrawingMS    int64             `json:"drawing_ms,omitempty"`
+	Progress     *DrawingProgress  `json:"progress,omitempty"`
 	Regenerating bool              `json:"regenerating,omitempty"`
 	DefaultGroup bool              `json:"-"`
 	GroupID      int64             `json:"group_id"`
@@ -331,6 +333,15 @@ func (s *ChannelMonitorService) runQualitySample(ctx context.Context, t qualityT
 	previous, err := q.cache.Load(ctx, t.key)
 	if err != nil {
 		return err
+	}
+	// Slot 0 is the in-flight scheduled sample, not a historical round.
+	if state, ok := q.cache.(ChannelQualityGenerationStore); ok {
+		ctx = trackDrawing(ctx, q.cache, t.key, t.groupID, 0)
+		defer func() {
+			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+			defer cancel()
+			_ = state.SetGenerating(cleanup, t.key, t.groupID, 0, false)
+		}()
 	}
 	result := q.sample(ctx, &t.monitor, active)
 	if !active() {
