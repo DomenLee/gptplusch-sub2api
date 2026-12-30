@@ -159,6 +159,13 @@ func (h *UsageHandler) List(c *gin.Context) {
 		upstreamModelMismatch = &value
 	}
 
+	excludeAdminOpt, err := parseOptionalBoolDashboardFilter(c, "exclude_admin")
+	if err != nil {
+		response.BadRequest(c, "Invalid exclude_admin value, use true or false")
+		return
+	}
+	excludeAdmin := excludeAdminOpt != nil && *excludeAdminOpt
+
 	// Parse date range
 	var startTime, endTime *time.Time
 	userTZ := c.Query("timezone") // Get user's timezone from request
@@ -202,6 +209,7 @@ func (h *UsageHandler) List(c *gin.Context) {
 		BillingType:           billingType,
 		BillingMode:           billingMode,
 		UpstreamModelMismatch: upstreamModelMismatch,
+		ExcludeAdmin:          excludeAdmin,
 		StartTime:             startTime,
 		EndTime:               endTime,
 		ExactTotal:            exactTotal,
@@ -306,6 +314,13 @@ func (h *UsageHandler) Stats(c *gin.Context) {
 		upstreamModelMismatch = &value
 	}
 
+	excludeAdminOpt, err := parseOptionalBoolDashboardFilter(c, "exclude_admin")
+	if err != nil {
+		response.BadRequest(c, "Invalid exclude_admin value, use true or false")
+		return
+	}
+	excludeAdmin := excludeAdminOpt != nil && *excludeAdminOpt
+
 	// Parse date range
 	userTZ := c.Query("timezone")
 	now := timezone.NowInUserLocation(userTZ)
@@ -357,6 +372,7 @@ func (h *UsageHandler) Stats(c *gin.Context) {
 		BillingType:           billingType,
 		BillingMode:           billingMode,
 		UpstreamModelMismatch: upstreamModelMismatch,
+		ExcludeAdmin:          excludeAdmin,
 		StartTime:             &startTime,
 		EndTime:               &endTime,
 	}

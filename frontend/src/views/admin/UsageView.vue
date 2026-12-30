@@ -250,6 +250,7 @@ const breakdownFilters = computed(() => {
   if (filters.value.request_type != null) f.request_type = filters.value.request_type
   if (filters.value.native_compaction_v2 != null) f.native_compaction_v2 = filters.value.native_compaction_v2
   if (filters.value.billing_type != null) f.billing_type = filters.value.billing_type
+  if (filters.value.exclude_admin) f.exclude_admin = true
   return f
 })
 
@@ -457,6 +458,7 @@ const loadModelStats = async (source: ModelDistributionSource, force = false) =>
       native_compaction_v2: filters.value.native_compaction_v2,
       billing_type: filters.value.billing_type,
 	  upstream_model_mismatch: filters.value.upstream_model_mismatch,
+      exclude_admin: filters.value.exclude_admin || undefined,
     }
 
     const response = await adminAPI.dashboard.getModelStats({ ...baseParams, model_source: source })
@@ -508,6 +510,7 @@ const loadChartData = async () => {
       native_compaction_v2: filters.value.native_compaction_v2,
       billing_type: filters.value.billing_type,
 	  upstream_model_mismatch: filters.value.upstream_model_mismatch,
+      exclude_admin: filters.value.exclude_admin || undefined,
       include_stats: false,
       include_trend: true,
       include_model_stats: false,
@@ -831,6 +834,7 @@ const loadAdminErrors = async () => {
       end_time: toRFC3339(filters.value.end_date, true),
       user_id: filters.value.user_id ?? undefined,
       api_key_id: filters.value.api_key_id ?? undefined,
+      exclude_admin: filters.value.exclude_admin || undefined,
       account_id: filters.value.account_id ?? undefined,
       group_id: filters.value.group_id ?? undefined,
       model: filters.value.model || undefined,

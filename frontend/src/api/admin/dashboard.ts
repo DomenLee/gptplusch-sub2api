@@ -58,6 +58,7 @@ export interface TrendParams {
   native_compaction_v2?: boolean | null
   billing_type?: number | null
 	upstream_model_mismatch?: boolean
+  exclude_admin?: boolean
 }
 
 export interface TrendResponse {
@@ -91,6 +92,7 @@ export interface ModelStatsParams {
   native_compaction_v2?: boolean | null
   billing_type?: number | null
 	upstream_model_mismatch?: boolean
+  exclude_admin?: boolean
 }
 
 export interface ModelStatsResponse {
@@ -121,6 +123,7 @@ export interface GroupStatsParams {
   native_compaction_v2?: boolean | null
   billing_type?: number | null
 	upstream_model_mismatch?: boolean
+  exclude_admin?: boolean
 }
 
 export interface GroupStatsResponse {
@@ -183,6 +186,7 @@ export interface UserBreakdownParams {
   stream?: boolean
   native_compaction_v2?: boolean | null
   billing_type?: number | null
+  exclude_admin?: boolean
 }
 
 export interface UserBreakdownResponse {

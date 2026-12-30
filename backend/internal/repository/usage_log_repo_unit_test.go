@@ -65,3 +65,26 @@ func TestBuildUsageLogBatchInsertQuery_UsesConflictDoNothing(t *testing.T) {
 	require.Contains(t, query, "ON CONFLICT (request_id, api_key_id) DO NOTHING")
 	require.NotContains(t, strings.ToUpper(query), "DO UPDATE")
 }
+
+func TestExcludeAdminConditionsAndPreaggregatedGuard(t *testing.T) {
+	conds, args := appendExcludeAdminWhereCondition(nil, nil, false, "")
+	require.Empty(t, conds)
+	require.Empty(t, args)
+
+	conds, args = appendExcludeAdminWhereCondition(nil, nil, true, "")
+	require.Len(t, conds, 1)
+	require.Equal(t, "NOT EXISTS (SELECT 1 FROM users u_excl WHERE u_excl.id = user_id AND u_excl.role = $1)", conds[0])
+	require.Equal(t, []any{service.RoleAdmin}, args)
+
+	query, qArgs := appendExcludeAdminQueryFilter("SELECT 1 FROM usage_logs ul WHERE ul.created_at >= $1", []any{time.Now()}, true, "ul")
+	require.Contains(t, query, "AND NOT EXISTS (SELECT 1 FROM users u_excl WHERE u_excl.id = ul.user_id AND u_excl.role = $2)")
+	require.Len(t, qArgs, 2)
+	require.Equal(t, service.RoleAdmin, qArgs[1])
+
+	require.True(t, shouldUsePreaggregatedTrend("day", 0, 0, 0, 0, "", nil, nil, nil, "", nil, nil, false))
+	require.False(t, shouldUsePreaggregatedTrend("day", 0, 0, 0, 0, "", nil, nil, nil, "", nil, nil, true))
+
+	opsWhere, opsArgs := buildOpsErrorLogsWhere(&service.OpsErrorLogFilter{ExcludeAdmin: true})
+	require.Contains(t, opsWhere, "NOT EXISTS (SELECT 1 FROM users u_excl WHERE u_excl.id = e.user_id AND u_excl.role = $1)")
+	require.Equal(t, []any{service.RoleAdmin}, opsArgs)
+}

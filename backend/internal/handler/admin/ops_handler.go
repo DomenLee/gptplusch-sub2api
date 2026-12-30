@@ -170,6 +170,14 @@ func (h *OpsHandler) GetErrorLogs(c *gin.Context) {
 		}
 		filter.APIKeyID = &id
 	}
+	if v := strings.TrimSpace(c.Query("exclude_admin")); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			response.BadRequest(c, "Invalid exclude_admin value, use true or false")
+			return
+		}
+		filter.ExcludeAdmin = b
+	}
 	if v := strings.TrimSpace(c.Query("resolved")); v != "" {
 		switch strings.ToLower(v) {
 		case "1", "true", "yes":

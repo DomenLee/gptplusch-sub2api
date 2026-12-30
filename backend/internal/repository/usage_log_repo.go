@@ -220,6 +220,27 @@ func appendNativeCompactionV2QueryFilter(query string, args []any, nativeCompact
 	return query + " AND " + conditions[0], args
 }
 
+func appendExcludeAdminWhereCondition(conditions []string, args []any, excludeAdmin bool, alias string) ([]string, []any) {
+	if !excludeAdmin {
+		return conditions, args
+	}
+	column := "user_id"
+	if alias != "" {
+		column = alias + "." + column
+	}
+	conditions = append(conditions, fmt.Sprintf("NOT EXISTS (SELECT 1 FROM users u_excl WHERE u_excl.id = %s AND u_excl.role = $%d)", column, len(args)+1))
+	args = append(args, service.RoleAdmin)
+	return conditions, args
+}
+
+func appendExcludeAdminQueryFilter(query string, args []any, excludeAdmin bool, alias string) (string, []any) {
+	conditions, args := appendExcludeAdminWhereCondition(nil, args, excludeAdmin, alias)
+	if len(conditions) == 0 {
+		return query, args
+	}
+	return query + " AND " + conditions[0], args
+}
+
 // buildRequestTypeFilterCondition 在 request_type 过滤时兼容 legacy 字段，避免历史数据漏查。
 func buildRequestTypeFilterCondition(startArgIndex int, requestType int16) (string, []any) {
 	return buildRequestTypeFilterConditionWithAlias(startArgIndex, requestType, "")

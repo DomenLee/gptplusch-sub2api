@@ -25,4 +25,8 @@ func TestUsageStatsCacheKey_StableAndDistinct(t *testing.T) {
 	withUser := base
 	withUser.UserID = 7
 	require.NotEqual(t, k1, usageStatsCacheKey(withUser), "different user must change key")
+
+	withoutAdmin := base
+	withoutAdmin.ExcludeAdmin = true
+	require.NotEqual(t, k1, usageStatsCacheKey(withoutAdmin), "exclude_admin must change key")
 }

@@ -1018,6 +1018,10 @@ func buildOpsErrorLogsWhere(filter *service.OpsErrorLogFilter) (string, []any) {
 		args = append(args, *filter.APIKeyID)
 		clauses = append(clauses, "e.api_key_id = $"+itoa(len(args)))
 	}
+	if filter != nil && filter.ExcludeAdmin {
+		args = append(args, service.RoleAdmin)
+		clauses = append(clauses, "NOT EXISTS (SELECT 1 FROM users u_excl WHERE u_excl.id = e.user_id AND u_excl.role = $"+itoa(len(args))+")")
+	}
 	if m := strings.TrimSpace(filter.Model); m != "" {
 		if filter.ModelFuzzy {
 			args = append(args, "%"+escapeLikePattern(m)+"%")
