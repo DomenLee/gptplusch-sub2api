@@ -344,6 +344,23 @@ export async function regeneratePelican(id: number, at: number, signal?: AbortSi
   return data
 }
 
+export interface DrawingAttempt {
+  created_at: string
+  raw: string
+  failure?: string
+  detail?: string
+  drawing_ms: number
+  truncated?: boolean
+}
+
+export async function drawingAttempts(id: number, at: number, signal?: AbortSignal) {
+  const { data } = await apiClient.get<DrawingAttempt[]>(
+    `/admin/channel-monitors/${id}/quality/source`,
+    { params: { at }, signal }
+  )
+  return data
+}
+
 /**
  * List historical check results for a monitor.
  */

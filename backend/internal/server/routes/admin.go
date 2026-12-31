@@ -853,6 +853,7 @@ func registerChannelMonitorRoutes(admin *gin.RouterGroup, h *handler.Handlers, s
 		monitors.DELETE("/:id", h.Admin.ChannelMonitor.Delete)
 		monitors.POST("/:id/run", h.Admin.ChannelMonitor.Run)
 		monitors.POST("/:id/quality/regenerate", h.Admin.ChannelMonitor.RegeneratePelican)
+		monitors.GET("/:id/quality/source", h.Admin.ChannelMonitor.DrawingAttempts)
 		monitors.GET("/:id/history", h.Admin.ChannelMonitor.History)
 	}
 

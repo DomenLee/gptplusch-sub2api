@@ -45,6 +45,11 @@ func (c *channelQualityCache) Save(ctx context.Context, key string, result servi
 		return err
 	}
 	_, err = c.db.TxPipelined(ctx, func(tx redis.Pipeliner) error {
+		if result.Attempt != nil && result.CheckedAt != nil {
+			if err := queueDrawingAttempt(ctx, tx, key, result.GroupID, result.CheckedAt.Unix(), *result.Attempt, ttl); err != nil {
+				return err
+			}
+		}
 		tx.Set(ctx, "channel_quality:latest:"+key, data, ttl)
 		history := qualityHistoryKey(key, result.GroupID)
 		tx.LPush(ctx, history, data)

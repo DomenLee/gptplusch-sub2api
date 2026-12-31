@@ -52,6 +52,7 @@
           <p>{{ name }} · {{ formatStamp(item.at) }}</p>
           <p>{{ t('channelStatus.quality.duration') }}: {{ duration(rowAt(item.at)?.drawing_ms) }}</p>
         </details>
+        <DrawingSource v-if="auth.isAdmin" :id="id" :at="item.at" :name="name" :generating="isGenerating(item.at)" />
         <PelicanReview v-if="!isGenerating(item.at) && item.pelican_review && (!item.failure || item.failure !== item.pelican_review.failure)" :review="item.pelican_review" />
         <p v-if="errorAt === item.at" class="my-2 break-words text-xs text-red-700 dark:text-red-300">{{ notice }}</p>
         <div class="mt-auto pt-2">
@@ -146,6 +147,7 @@
             </td>
             <td v-if="auth.isAdmin" class="sub p-2">
               <button v-if="row.checked_at" type="button" class="action regenerate" :disabled="regenerating !== null || isGenerating(stamp(row))" @click="regenerate(stamp(row))">{{ t(isGenerating(stamp(row)) ? 'channelStatus.quality.regenerating' : 'channelStatus.quality.regenerate') }}</button>
+              <DrawingSource v-if="row.checked_at" :id="id" :at="stamp(row)" :name="name" :generating="isGenerating(stamp(row))" />
             </td>
           </tr>
         </tbody>
@@ -163,6 +165,7 @@ import { formatDateTimeToMinute } from '@/utils/format'
 import { useAuthStore } from '@/stores/auth'
 import { regeneratePelican } from '@/api/admin/channelMonitor'
 import PelicanReview from './PelicanReview.vue'
+import DrawingSource from './DrawingSource.vue'
 
 const props = defineProps<{ detail: QualityDetail; id: number; name: string }>()
 const { t, locale } = useI18n()

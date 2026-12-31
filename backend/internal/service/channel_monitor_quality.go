@@ -36,6 +36,7 @@ func (s *ChannelMonitorService) runQualityLoop(ctx context.Context) {
 
 // 图片单独存储，列表和历史摘要只包含评分。
 type ChannelQuality struct {
+	Attempt      *DrawingAttempt   `json:"-"`
 	DrawingMS    int64             `json:"drawing_ms,omitempty"`
 	Progress     *DrawingProgress  `json:"progress,omitempty"`
 	Regenerating bool              `json:"regenerating,omitempty"`
@@ -343,7 +344,23 @@ func (s *ChannelMonitorService) runQualitySample(ctx context.Context, t qualityT
 			_ = state.SetGenerating(cleanup, t.key, t.groupID, 0, false)
 		}()
 	}
-	result := q.sample(ctx, &t.monitor, active)
+	var saveErr error
+	store, keepsAttempts := q.cache.(ChannelQualityAttemptStore)
+	result := q.sample(ctx, &t.monitor, active, func(attempt DrawingAttempt) {
+		if !keepsAttempts {
+			return
+		}
+		saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer cancel()
+		saveErr = store.SaveAttempt(saveCtx, t.key, t.groupID, now.Unix(), attempt)
+	})
+	if saveErr != nil {
+		return fmt.Errorf("save drawing source: %w", saveErr)
+	}
+	if keepsAttempts {
+		// Already persisted independently of the remaining sample and its cancellation.
+		result.Attempt = nil
+	}
 	if !active() {
 		return nil
 	}
