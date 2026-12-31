@@ -25,8 +25,6 @@ func localDrawingURL(value string) bool {
 	return strings.HasPrefix(id, "#") && drawingID.MatchString(id[1:])
 }
 
-func staticPelican(raw string) bool { return validatePelican(raw) == nil }
-
 // Only passive SVG is rasterized. Raw model output is retained separately as text.
 func validatePelican(raw string) error {
 	dec := xml.NewDecoder(strings.NewReader(raw))

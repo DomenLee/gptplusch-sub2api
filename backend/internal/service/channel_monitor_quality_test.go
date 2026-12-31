@@ -365,10 +365,10 @@ func TestChannelQualitySuite(t *testing.T) {
 }
 func TestChannelQualityRendering(t *testing.T) {
 	for _, svg := range []string{`<svg><script/></svg>`, `<svg onload="test"/>`, `<svg><image href="test"/></svg>`, `<svg><path fill="url(file)"/></svg>`, `<svg/><svg/>`, `<svg>`} {
-		require.False(t, staticPelican(svg))
+		require.Error(t, validatePelican(svg))
 	}
 	svg := `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 60"><circle cx="35" cy="30" r="20"/></svg>`
-	require.True(t, staticPelican(svg))
+	require.NoError(t, validatePelican(svg))
 	if _, err := exec.LookPath("rsvg-convert"); err != nil {
 		t.Skip("rsvg-convert only in runtime image")
 	}
