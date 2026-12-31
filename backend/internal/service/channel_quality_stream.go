@@ -18,19 +18,32 @@ var (
 	errDrawingInvalid    = errors.New("invalid static drawing")
 )
 
-// Only assembled text is passed to the existing static SVG validator. SSE metadata
-// can be much larger than the drawing itself, so bound the two independently.
+const drawingResponseMaxBytes = 8 << 20
+
+// Retain assembled SVG text in full within the existing SSE transport budget.
+// Only model text, not SSE metadata, is passed to the static SVG validator.
 func readDrawingStream(ctx context.Context, body io.Reader) (string, error) {
-	scanner := bufio.NewScanner(io.LimitReader(body, 8<<20))
-	scanner.Buffer(make([]byte, 4096), 256<<10)
+	reader := &io.LimitedReader{R: body, N: drawingResponseMaxBytes + 1}
+	scanner := bufio.NewScanner(reader)
+	scanner.Buffer(make([]byte, 4096), drawingResponseMaxBytes+2)
 	var text strings.Builder
+	retainSnapshot := func(event gjson.Result) {
+		snapshot := extractOpenAIResponsesText([]byte(event.Get("response").Raw))
+		if strings.HasPrefix(snapshot, text.String()) {
+			text.Reset()
+			_, _ = text.WriteString(snapshot)
+		}
+	}
 	complete := func() (string, error) {
 		if text.Len() == 0 {
-			return "", errDrawingIncomplete
+			return text.String(), errDrawingIncomplete
 		}
 		return text.String(), nil
 	}
 	for scanner.Scan() {
+		if reader.N == 0 {
+			return text.String(), errDrawingLimit
+		}
 		line, ok := strings.CutPrefix(scanner.Text(), "data:")
 		if !ok {
 			continue
@@ -43,29 +56,28 @@ func readDrawingStream(ctx context.Context, body io.Reader) (string, error) {
 			return complete()
 		}
 		if !gjson.Valid(data) {
-			return "", errDrawingIncomplete
+			return text.String(), errDrawingIncomplete
 		}
 		event := gjson.Parse(data)
 		if event.Get("error").IsObject() {
-			return "", errDrawingUpstream
+			retainSnapshot(event)
+			return text.String(), errDrawingUpstream
 		}
 		var delta string
+		var finishErr error
 		switch event.Get("type").String() {
 		case "error", "response.failed":
-			return "", errDrawingUpstream
+			retainSnapshot(event)
+			return text.String(), errDrawingUpstream
 		case "response.incomplete":
-			return "", errDrawingIncomplete
+			retainSnapshot(event)
+			return text.String(), errDrawingIncomplete
 		case "response.output_text.delta":
 			delta = event.Get("delta").String()
 		case "response.completed":
+			retainSnapshot(event)
 			if status := event.Get("response.status").String(); status != "" && status != "completed" {
-				return "", errDrawingIncomplete
-			}
-			if text.Len() == 0 {
-				_, _ = text.WriteString(extractOpenAIResponsesText([]byte(event.Get("response").Raw)))
-			}
-			if text.Len() > 48*1024 {
-				return "", errDrawingLimit
+				return text.String(), errDrawingIncomplete
 			}
 			return complete()
 		default:
@@ -74,23 +86,29 @@ func readDrawingStream(ctx context.Context, body io.Reader) (string, error) {
 				continue
 			}
 			if reason := choice.Get("finish_reason").String(); reason != "" && reason != "stop" {
-				return "", errDrawingIncomplete
+				finishErr = errDrawingIncomplete
 			}
 			delta = choice.Get("delta.content").String()
 		}
 		if delta == "" {
+			if finishErr != nil {
+				return text.String(), finishErr
+			}
 			continue
-		}
-		if text.Len()+len(delta) > 48*1024 {
-			return "", errDrawingLimit
 		}
 		_, _ = text.WriteString(delta)
 		reportDrawing(ctx, "streaming", text.Len())
+		if finishErr != nil {
+			return text.String(), finishErr
+		}
+	}
+	if reader.N == 0 {
+		return text.String(), errDrawingLimit
 	}
 	if err := scanner.Err(); err != nil {
-		return "", err
+		return text.String(), err
 	}
-	return "", errDrawingIncomplete
+	return text.String(), errDrawingIncomplete
 }
 
 // The manual budget covers a 150s request, 5s render, 30s review and persistence.

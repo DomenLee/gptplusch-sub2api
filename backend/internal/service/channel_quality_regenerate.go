@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -21,7 +22,7 @@ type ChannelQualityGenerationStore interface {
 	Generating(context.Context, string, int64, []int64) (map[int64]bool, error)
 }
 
-func (s *ChannelMonitorService) RegeneratePelican(parent context.Context, id, at int64) (*ChannelQualityImage, error) {
+func (s *ChannelMonitorService) RegeneratePelican(parent context.Context, id, at int64) (image *ChannelQualityImage, retErr error) {
 	ctx, cancel := context.WithTimeout(parent, drawingBudget)
 	defer cancel()
 	q := s.quality
@@ -31,6 +32,10 @@ func (s *ChannelMonitorService) RegeneratePelican(parent context.Context, id, at
 	writer, ok := q.cache.(ChannelQualityImageWriter)
 	if !ok {
 		return nil, infraerrors.BadRequest("QUALITY_UNAVAILABLE", "历史图片更新暂不可用")
+	}
+	attempts, ok := q.cache.(ChannelQualityAttemptStore)
+	if !ok {
+		return nil, infraerrors.BadRequest("QUALITY_UNAVAILABLE", "绘图原文存储暂不可用，请稍后重试")
 	}
 	state, ok := q.cache.(ChannelQualityGenerationStore)
 	if !ok {
@@ -105,6 +110,15 @@ func (s *ChannelMonitorService) RegeneratePelican(parent context.Context, id, at
 	start := time.Now()
 	reportDrawing(ctx, "requesting", 0)
 	text, code, err := q.request(ctx, &candidate, pelicanQuestion)
+	attempt := newDrawingAttempt(start, text, drawingFailure(code, err), err)
+	defer func() {
+		saveCtx, stop := context.WithTimeout(context.WithoutCancel(parent), 2*time.Second)
+		defer stop()
+		if err := attempts.SaveAttempt(saveCtx, key, group.ID, at, *attempt); err != nil {
+			image = nil
+			retErr = infraerrors.InternalServer("QUALITY_SOURCE_SAVE_FAILED", "该轮绘图原文保存失败，请刷新检查图片结果并稍后重试")
+		}
+	}()
 	if failure := drawingFailure(code, err); failure != "" {
 		failure = map[string]string{
 			"timeout": "请求超时", "limited": "请求限流", "configuration": "渠道配置异常",
@@ -116,10 +130,13 @@ func (s *ChannelMonitorService) RegeneratePelican(parent context.Context, id, at
 	reportDrawing(ctx, "rendering", len(text))
 	png, err := q.render(ctx, text)
 	result.DrawingMS = time.Since(start).Milliseconds()
-	if err == errDrawingInvalid {
+	attempt.DrawingMS = result.DrawingMS
+	if errors.Is(err, errDrawingInvalid) {
+		attempt.Failure, attempt.Detail = "svgInvalid", err.Error()
 		return nil, infraerrors.BadRequest("QUALITY_INVALID_SVG", "SVG 格式不符合要求，原结果已保留，请稍后重试")
 	}
 	if err != nil || len(png) == 0 {
+		attempt.Failure = "render"
 		return nil, infraerrors.BadRequest("QUALITY_RENDER_FAILED", "图片渲染失败，原结果已保留，请稍后重试")
 	}
 	// Recheck the runtime, model/key and direct binding before reviewing or committing.

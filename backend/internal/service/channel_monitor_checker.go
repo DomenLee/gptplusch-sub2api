@@ -361,6 +361,47 @@ func callProvider(ctx context.Context, provider, endpoint, apiKey, model, prompt
 		text, err := readDrawingStream(ctx, resp.Body)
 		return text, "", status, err
 	}
+	if stream && status >= 200 && status < 300 {
+		respBytes, readErr := io.ReadAll(io.LimitReader(resp.Body, drawingResponseMaxBytes+1))
+		if len(respBytes) > drawingResponseMaxBytes {
+			respBytes = respBytes[:drawingResponseMaxBytes]
+			readErr = errDrawingLimit
+		}
+		var text string
+		if provider == MonitorProviderOpenAI && apiMode == MonitorAPIModeResponses {
+			text = extractOpenAIResponsesText(respBytes)
+		} else {
+			text = extractMonitorResponseText(adapter, respBytes)
+		}
+		if !gjson.ValidBytes(respBytes) {
+			if readErr == nil {
+				readErr = errDrawingIncomplete
+			}
+			// Preserve the received body when an interrupted JSON string cannot be extracted.
+			if text == "" {
+				text = string(respBytes)
+			}
+		}
+		if readErr == nil {
+			if gjson.GetBytes(respBytes, "error").Exists() {
+				readErr = errDrawingUpstream
+			} else if provider == MonitorProviderOpenAI && apiMode == MonitorAPIModeResponses {
+				switch gjson.GetBytes(respBytes, "status").String() {
+				case "failed":
+					readErr = errDrawingUpstream
+				case "", "completed":
+				default:
+					readErr = errDrawingIncomplete
+				}
+			} else if reason := gjson.GetBytes(respBytes, "choices.0.finish_reason").String(); reason != "" && reason != "stop" {
+				readErr = errDrawingIncomplete
+			}
+		}
+		if readErr == nil && strings.TrimSpace(text) == "" {
+			readErr = errDrawingIncomplete
+		}
+		return text, string(respBytes), status, readErr
+	}
 	respBytes, err := io.ReadAll(io.LimitReader(resp.Body, monitorResponseMaxBytes))
 	if err != nil {
 		return "", "", status, err

@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-const pelicanQuestion = `Generate an SVG of a pelican riding a bicycle. Return only a complete static SVG with a viewBox. Use self-contained geometric shapes, paths and presentation attributes, no scripts, images, external resources, stylesheets, filters or animation.`
+const pelicanQuestion = `Generate an SVG of a pelican riding a bicycle. Return only a complete static SVG with a viewBox. Use self-contained geometric shapes, paths and presentation attributes. Allowed elements: svg, g, defs, title, desc, circle, ellipse, polygon, path, rect, line, polyline, linearGradient, radialGradient, stop, text, tspan, clipPath. Use presentation attributes, not style attributes. References must be local url(#id). No scripts, event handlers, href, images, external resources, stylesheets, filters or animation. Keep output below 1000 elements.`
 
 func qualityError(code int, err error) string {
 	var netErr net.Error
@@ -51,8 +51,13 @@ func drawingFailure(code int, err error) string {
 	return failure
 }
 
-func sampleQuality(ctx context.Context, request func(context.Context, string) (string, int, error), render func(context.Context, string) ([]byte, error), active func() bool) ChannelQuality {
+func sampleQuality(ctx context.Context, request func(context.Context, string) (string, int, error), render func(context.Context, string) ([]byte, error), active func() bool, onAttempt ...func(DrawingAttempt)) ChannelQuality {
 	result := ChannelQuality{Scores: map[string]int{}, Failures: map[string]string{}}
+	saveAttempt := func() {
+		for _, save := range onAttempt {
+			save(*result.Attempt)
+		}
+	}
 	reasoning, want := qualityQuestions(randIntInRange(31, 97), randIntInRange(4, 12), randIntInRange(101, 299))
 	price := randIntInRange(2, 9)
 	code := fmt.Sprintf(`Implement a fare calculator as one Go integer expression in n (number of stops, n>=0). First 3 stops are free; each additional stop costs %d; cap the total at 31. Only n, decimal integer literals, parentheses, +, -, *, min(a,b) and max(a,b) allowed. Return just the expression.`, price)
@@ -62,7 +67,13 @@ func sampleQuality(ctx context.Context, request func(context.Context, string) (s
 		}
 		start := time.Now()
 		text, status, err := request(ctx, task.prompt)
+		if task.name == "pelican" {
+			result.Attempt = newDrawingAttempt(start, text, drawingFailure(status, err), err)
+		}
 		if failure := qualityError(status, err); failure != "" {
+			if task.name == "pelican" {
+				saveAttempt()
+			}
 			slog.Warn("channel_quality: task request failed", "task", task.name, "failure", failure, "status", status, "duration_ms", time.Since(start).Milliseconds(), "has_err", err != nil)
 			result.Failures[task.name] = failure
 			continue
@@ -96,18 +107,27 @@ func sampleQuality(ctx context.Context, request func(context.Context, string) (s
 			result.Scores[task.name] = value
 		case "pelican":
 			png, err := render(ctx, text)
-			if err != nil {
+			result.Attempt.DrawingMS = time.Since(start).Milliseconds()
+			if err != nil || len(png) == 0 {
+				failure := "render"
+				if errors.Is(err, errDrawingInvalid) {
+					failure = "svgInvalid"
+					result.Attempt.Detail = err.Error()
+				}
+				result.Attempt.Failure = failure
 				result.Failures[task.name] = "render"
+				saveAttempt()
 				continue
 			}
 			result.PNG = png
 			result.HasImage = true
+			saveAttempt()
 		}
 	}
 	return result
 }
 
-func (q *channelQualityProbe) sample(ctx context.Context, m *ChannelMonitor, active func() bool) ChannelQuality {
+func (q *channelQualityProbe) sample(ctx context.Context, m *ChannelMonitor, active func() bool, onAttempt ...func(DrawingAttempt)) ChannelQuality {
 	var start time.Time
 	var duration int64
 	var failure string
@@ -141,7 +161,7 @@ func (q *channelQualityProbe) sample(ctx context.Context, m *ChannelMonitor, act
 		}
 		return png, err
 	}
-	result := sampleQuality(ctx, request, render, active)
+	result := sampleQuality(ctx, request, render, active, onAttempt...)
 	result.DrawingMS = duration
 	if failure != "" {
 		result.Failures["pelican"] = failure

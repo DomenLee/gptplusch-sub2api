@@ -63,10 +63,38 @@ func TestChannelQualityRejectBrokenStream(t *testing.T) {
 		{`{"type":"response.failed"}`, errDrawingUpstream},
 		{`{"type":"response.incomplete"}`, errDrawingIncomplete},
 		{`{"choices":[{"finish_reason":"length"}]}`, errDrawingIncomplete},
-		{`{"type":"response.output_text.delta","delta":"` + strings.Repeat("x", 49153) + `"}`, errDrawingLimit},
 	} {
 		text, err := readDrawingStream(t.Context(), strings.NewReader("data: "+tc.event+"\n\n"))
 		require.ErrorIs(t, err, tc.err)
-		require.Empty(t, text)
+		switch {
+		case strings.Contains(tc.event, `"delta":"<svg"`):
+			require.Equal(t, "<svg", text)
+		default:
+			require.Empty(t, text)
+		}
 	}
+}
+
+func TestChannelQualityStreamKeepsLastDeltaOnLengthLimit(t *testing.T) {
+	text, err := readDrawingStream(t.Context(), strings.NewReader(`data: {"choices":[{"delta":{"content":"<svg><path"},"finish_reason":"length"}]}`+"\n\n"))
+	require.ErrorIs(t, err, errDrawingIncomplete)
+	require.Equal(t, "<svg><path", text)
+}
+
+func TestChannelQualityLargeDrawingStream(t *testing.T) {
+	raw := `<svg><desc>` + strings.Repeat("绘图", 32*1024) + `</desc></svg>`
+	encoded, err := json.Marshal(raw)
+	require.NoError(t, err)
+	for _, events := range []string{
+		`data: {"type":"response.output_text.delta","delta":` + string(encoded) + "}\n\n" + `data: {"type":"response.completed","response":{"status":"completed"}}` + "\n\n",
+		`data: {"choices":[{"delta":{"content":` + string(encoded) + `},"finish_reason":"stop"}]}` + "\n\ndata: [DONE]\n\n",
+		`data: {"type":"response.completed","response":{"status":"completed","output_text":` + string(encoded) + "}}\n\n",
+	} {
+		text, err := readDrawingStream(t.Context(), strings.NewReader(events))
+		require.NoError(t, err)
+		require.Equal(t, raw, text)
+	}
+	text, err := readDrawingStream(t.Context(), strings.NewReader(`data: {"type":"response.output_text.delta","delta":`+string(encoded)+"}\n\n"))
+	require.ErrorIs(t, err, errDrawingIncomplete)
+	require.Equal(t, raw, text, "retain all received content on upstream interruption")
 }

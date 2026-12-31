@@ -525,6 +525,26 @@ func (h *ChannelMonitorHandler) RegeneratePelican(c *gin.Context) {
 	response.Success(c, result)
 }
 
+// DrawingAttempts returns source as JSON text only, never as image/svg+xml.
+func (h *ChannelMonitorHandler) DrawingAttempts(c *gin.Context) {
+	id, ok := ParseChannelMonitorID(c)
+	if !ok {
+		return
+	}
+	at, err := strconv.ParseInt(c.Query("at"), 10, 64)
+	if err != nil || at <= 0 {
+		response.ErrorFrom(c, infraerrors.BadRequest("VALIDATION_ERROR", "请选择有效的历史轮次"))
+		return
+	}
+	attempts, err := h.monitorService.DrawingAttempts(c.Request.Context(), id, at)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	response.Success(c, attempts)
+}
+
 // History GET /api/v1/admin/channel-monitors/:id/history
 func (h *ChannelMonitorHandler) History(c *gin.Context) {
 	id, ok := ParseChannelMonitorID(c)

@@ -206,6 +206,7 @@ describe('admin history regeneration', () => {
   it('hides regeneration from ordinary users', () => {
     const view = mountHistory({ recent, history })
     expect(view.text()).not.toContain('重新生成')
+    expect(view.text()).not.toContain('SVG 原文与生成记录')
     view.unmount()
   })
 
@@ -214,6 +215,7 @@ describe('admin history regeneration', () => {
     vi.mocked(regeneratePelican).mockResolvedValue({ at: 1800, image: 'regenerated' })
     vi.spyOn(api, 'status').mockResolvedValue({ ...item, models: [], quality: { recent, history, sample_at: 1800, image: 'regenerated' } })
     const view = mountHistory({ recent: [], history: [{ ...history![0], has_image: false, failures: { pelican: 'render' } }] })
+    expect(view.text()).toContain('SVG 原文与生成记录')
     await view.get('tbody .regenerate').trigger('click')
     await flushPromises()
     expect(regeneratePelican).toHaveBeenCalledWith(5, 1800, expect.any(AbortSignal))
