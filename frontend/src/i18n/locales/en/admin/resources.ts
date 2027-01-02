@@ -238,6 +238,7 @@ export default {
       fallbackNone: 'No fallback',
       fallbackProxy: 'Backup proxy',
       fallbackDirect: 'Direct connection',
+      backupOptionsFailed: 'Backup proxy options could not be loaded. Select Refresh to try again.',
       backupProxy: 'Backup proxy',
     },
 

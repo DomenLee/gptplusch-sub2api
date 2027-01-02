@@ -236,6 +236,7 @@ export default {
       fallbackNone: '不回退',
       fallbackProxy: '指定备用代理',
       fallbackDirect: '回退直连',
+      backupOptionsFailed: '备用代理选项加载失败，请点击刷新重试。',
       backupProxy: '备用代理',
     },
 
